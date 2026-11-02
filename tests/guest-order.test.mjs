@@ -82,9 +82,52 @@ test("stored priorities recover from duplicate, removed or malformed categories"
   assert.deepEqual(normalizeGroupOrder(["friends", "friends", "obsolete", "__proto__"]), [
     "friends",
     "family",
+    "godfathers",
+    "godmothers",
     "couple",
     "other",
     "none",
   ]);
   assert.deepEqual(normalizeGroupOrder(null), DEFAULT_GROUP_ORDER);
+});
+
+test("both family groups appear under families after correcting their recorded type", () => {
+  const actualGroups = new Map([
+    ["agus", { id: "agus", name: "Familia Agus", group_type: "family" }],
+    ["tinis", { id: "tinis", name: "Familia Tinis", group_type: "family" }],
+  ]);
+  assert.equal(guestGroupType({ group_id: "agus" }, actualGroups), "family");
+  assert.equal(guestGroupType({ group_id: "tinis" }, actualGroups), "family");
+});
+
+test("padrinos and madrinas get independent sections even with legacy friends classification", () => {
+  const actualGroups = new Map([
+    ["p", { id: "p", name: "Padrinos", group_type: "friends" }],
+    ["m", { id: "m", name: "Madrinas", group_type: "friends" }],
+    ["f", { id: "f", name: "Amiguis Agus", group_type: "friends" }],
+  ]);
+  assert.equal(guestGroupType({ group_id: "p" }, actualGroups), "godfathers");
+  assert.equal(guestGroupType({ group_id: "m" }, actualGroups), "godmothers");
+  assert.equal(guestGroupType({ group_id: "f" }, actualGroups), "friends");
+  const rows = [
+    { id: "1", first_name: "Ana", last_name: "A", group_id: "f" },
+    { id: "2", first_name: "Beto", last_name: "B", group_id: "p" },
+    { id: "3", first_name: "Carla", last_name: "C", group_id: "m" },
+  ];
+  assert.deepEqual(ids(sortGuests(rows, actualGroups, "group_type", ["godmothers", "friends", "godfathers"])), [
+    "3",
+    "1",
+    "2",
+  ]);
+});
+
+test("old saved priorities gain the new sections and keep the previous relative order", () => {
+  const old = ["friends", "family", "couple", "other", "none"];
+  const upgraded = normalizeGroupOrder(old);
+  assert.deepEqual(
+    upgraded.filter((key) => old.includes(key)),
+    old,
+  );
+  assert.deepEqual(upgraded, ["friends", "family", "godfathers", "godmothers", "couple", "other", "none"]);
+  assert.deepEqual(normalizeGroupOrder(upgraded), upgraded);
 });

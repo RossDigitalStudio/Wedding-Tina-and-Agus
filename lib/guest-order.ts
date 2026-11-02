@@ -4,25 +4,47 @@ export const GUEST_SORT_MODES = ["last_name", "first_name", "group", "group_type
 export type GuestSortMode = (typeof GUEST_SORT_MODES)[number];
 export const GROUP_TYPE_LABELS = {
   family: "Familias",
+  godfathers: "Padrinos",
+  godmothers: "Madrinas",
   friends: "Amigos",
   couple: "Parejas",
   other: "Otros grupos",
   none: "Sin grupo",
 } as const;
 export type GroupOrderKey = keyof typeof GROUP_TYPE_LABELS;
-export const DEFAULT_GROUP_ORDER: GroupOrderKey[] = ["family", "friends", "couple", "other", "none"];
+export const DEFAULT_GROUP_ORDER: GroupOrderKey[] = [
+  "family",
+  "godfathers",
+  "godmothers",
+  "friends",
+  "couple",
+  "other",
+  "none",
+];
 const collator = new Intl.Collator("es", { sensitivity: "base", numeric: true });
 
 export function normalizeGroupOrder(value: unknown): GroupOrderKey[] {
   const keys = Array.isArray(value)
     ? value.filter((key): key is GroupOrderKey => typeof key === "string" && Object.hasOwn(GROUP_TYPE_LABELS, key))
     : [];
-  return [...new Set([...keys, ...DEFAULT_GROUP_ORDER])];
+  const order = [...new Set([...keys, ...DEFAULT_GROUP_ORDER])];
+  // Place new sections beside families when restoring preferences saved before they existed.
+  const missing = (["godfathers", "godmothers"] as const).filter((key) => !keys.includes(key));
+  const existing = order.filter((key) => !missing.includes(key as (typeof missing)[number]));
+  existing.splice(existing.indexOf("family") + 1, 0, ...missing);
+  return existing;
 }
 
 export function guestGroupType(guest: Guest, groups: ReadonlyMap<string, GuestGroup>): GroupOrderKey {
   const group = groups.get(guest.group_id || "");
   if (!group) return "none";
+  const name = group.name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  if (/^padrinos?(?:\s|$)/.test(name)) return "godfathers";
+  if (/^madrinas?(?:\s|$)/.test(name)) return "godmothers";
   return group.group_type === "family" || group.group_type === "friends" || group.group_type === "couple"
     ? group.group_type
     : "other";
