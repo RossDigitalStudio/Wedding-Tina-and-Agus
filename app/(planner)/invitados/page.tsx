@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { TableProperties, Baby, CheckCircle2, Clock3, Loader2, Pencil, Plus, Search, Trash2, UserRoundPlus, Users } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, TableProperties, Baby, CheckCircle2, Clock3, Loader2, Pencil, Plus, Search, Trash2, UserRoundPlus, Users } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/planner/page-header";
 import { useWedding } from "@/components/planner/wedding-context";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { Modal } from "@/components/ui/modal";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EVENT_LABELS, RSVP_STATUS } from "@/lib/constants";
 import { createClient } from "@/lib/supabase/client";
+import { DEFAULT_GROUP_ORDER, GUEST_SORT_MODES, GROUP_TYPE_LABELS, guestGroupType, normalizeGroupOrder, sortGuests, type GuestSortMode, type GroupOrderKey } from "@/lib/guest-order";
 import type { Guest, GuestGroup, GuestInvitation, TableAssignment } from "@/lib/types";
 
 type EventKey = "civil" | "church" | "party";
@@ -61,6 +62,10 @@ export default function GuestsPage() {
   const [savedGuestId, setSavedGuestId] = useState<string | null>(null);
   const [groupFilter, setGroupFilter] = useState("all");
   const [sideFilter, setSideFilter] = useState("all");
+  const [sortMode, setSortMode] = useState<GuestSortMode>("last_name");
+  const [groupOrder, setGroupOrder] = useState<GroupOrderKey[]>(DEFAULT_GROUP_ORDER);
+  const [orderLoadedFor, setOrderLoadedFor] = useState<string | null>(null);
+  const orderStorageKey = `wedding:${wedding.id}:guest-order`;
   const [assignments, setAssignments] = useState<TableAssignment[]>([]);
 
   const load = useCallback(async () => {
@@ -80,6 +85,33 @@ export default function GuestsPage() {
   }, [wedding.id]);
 
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      let mode: GuestSortMode = "last_name";
+      let order = DEFAULT_GROUP_ORDER;
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(orderStorageKey) || "null");
+        if (saved && typeof saved === "object") {
+          if (GUEST_SORT_MODES.includes(saved.mode)) mode = saved.mode;
+          order = normalizeGroupOrder(saved.order);
+        }
+      } catch { /* A blocked or outdated browser preference does not affect the guest list. */ }
+      setSortMode(mode); setGroupOrder(order); setOrderLoadedFor(orderStorageKey);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [orderStorageKey]);
+  useEffect(() => {
+    if (orderLoadedFor !== orderStorageKey) return;
+    try { window.localStorage.setItem(orderStorageKey, JSON.stringify({ mode: sortMode, order: groupOrder })); } catch { /* Sorting still works when browser storage is unavailable. */ }
+  }, [sortMode, groupOrder, orderLoadedFor, orderStorageKey]);
+  function moveGroupType(index: number, direction: -1 | 1) {
+    setGroupOrder((current) => {
+      const next = [...current], destination = index + direction;
+      if (destination < 0 || destination >= next.length) return current;
+      [next[index], next[destination]] = [next[destination], next[index]];
+      return next;
+    });
+  }
   const searchText = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
   const invitationsByGuest = useMemo(() => {
@@ -90,7 +122,7 @@ export default function GuestsPage() {
 
   const groupById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups]);
 
-  const visible = useMemo(() => guests.filter((guest) => {
+  const visible = useMemo(() => sortGuests(guests.filter((guest) => {
     const text = searchText(`${guest.first_name} ${guest.last_name} ${groupById.get(guest.group_id || "")?.name || ""}`);
     if (!text.includes(searchText(query))) return false;
     if (groupFilter !== "all" && (groupFilter === "none" ? !!guest.group_id : guest.group_id !== groupFilter)) return false;
@@ -99,7 +131,7 @@ export default function GuestsPage() {
     if (eventFilter !== "all" && !inv.some((i) => i.event_type === eventFilter && i.invited)) return false;
     if (rsvpFilter !== "all" && !inv.some((i) => i.invited && (eventFilter === "all" || i.event_type === eventFilter) && i.rsvp === rsvpFilter)) return false;
     return true;
-  }), [guests, groupById, invitationsByGuest, query, eventFilter, rsvpFilter, groupFilter, sideFilter]);
+  }), groupById, sortMode, groupOrder), [guests, groupById, invitationsByGuest, query, eventFilter, rsvpFilter, groupFilter, sideFilter, sortMode, groupOrder]);
 
   const stats = useMemo(() => ({
     total: guests.length,
@@ -228,13 +260,18 @@ export default function GuestsPage() {
         <Select aria-label="Filtrar por grupo" className="min-w-0 w-full" value={groupFilter} onChange={(event) => setGroupFilter(event.target.value)}><option value="all">Todas las familias y grupos</option><option value="none">Sin grupo</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</Select>
         <Select aria-label="Filtrar por vínculo" className="min-w-0 w-full" value={sideFilter} onChange={(event) => setSideFilter(event.target.value)}><option value="all">Todos los vínculos</option><option value="both">Ambos</option><option value="agustina">{wedding.partner_one_name}</option><option value="agustin">{wedding.partner_two_name}</option></Select>
       </div><div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-[var(--muted)]">{loading ? "Cargando…" : `${visible.length} personas en esta vista`}{eventFilter === "all" && rsvpFilter !== "all" ? " · Respuesta en cualquiera de los eventos" : ""}</p>{query || eventFilter !== "all" || rsvpFilter !== "all" || groupFilter !== "all" || sideFilter !== "all" ? <button className="min-h-11 text-sm font-semibold text-[var(--moss)]" onClick={() => { setQuery(""); setEventFilter("all"); setRsvpFilter("all"); setGroupFilter("all"); setSideFilter("all"); }}>Limpiar filtros</button> : null}</div></Card>
+      <Card className="min-w-0 p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-2"><ArrowUpDown size={18} className="mt-0.5 shrink-0 text-[var(--moss)]" /><div><h2 className="text-sm font-semibold">Orden de la lista</h2><p className="mt-1 text-xs text-[var(--muted)]">Elegí cómo recorrer a nuestros invitados.</p></div></div><Select aria-label="Ordenar invitados" className="min-w-0 w-full sm:w-64" disabled={orderLoadedFor !== orderStorageKey} value={sortMode} onChange={(event) => setSortMode(event.target.value as GuestSortMode)}><option value="last_name">Apellido · A a Z</option><option value="first_name">Nombre · A a Z</option><option value="group">Familia / grupo · A a Z</option><option value="group_type">Tipo de grupo · orden personalizado</option></Select></div>
+        {sortMode === "group_type" ? <details className="mt-4 rounded-xl bg-[var(--cream)] p-3"><summary className="cursor-pointer text-sm font-medium">Cambiar prioridad de grupos</summary><p className="mt-2 text-xs leading-5 text-[var(--muted)]">Subí o bajá cada tipo. El tipo se elige al crear la familia o grupo. Dentro de cada sección, los grupos se ordenan por nombre y las personas por apellido.</p><ol className="mt-3 space-y-2">{groupOrder.map((key, index) => <li key={key} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-white px-3 py-1"><span className="text-sm"><span className="mr-2 text-[var(--muted)]">{index + 1}.</span>{GROUP_TYPE_LABELS[key]}</span><div className="flex shrink-0 gap-1"><Button variant="ghost" size="sm" aria-label={`Subir ${GROUP_TYPE_LABELS[key]}`} disabled={index === 0} onClick={() => moveGroupType(index, -1)}><ArrowUp size={16} /></Button><Button variant="ghost" size="sm" aria-label={`Bajar ${GROUP_TYPE_LABELS[key]}`} disabled={index === groupOrder.length - 1} onClick={() => moveGroupType(index, 1)}><ArrowDown size={16} /></Button></div></li>)}</ol><button className="mt-3 min-h-10 text-xs font-semibold text-[var(--moss)]" onClick={() => setGroupOrder([...DEFAULT_GROUP_ORDER])}>Restablecer: familias, amigos, parejas y otros</button></details> : null}
+        <p role="status" className="mt-3 text-xs leading-5 text-[var(--muted)]">{sortMode === "group_type" ? `Prioridad: ${groupOrder.map((key) => GROUP_TYPE_LABELS[key]).join(" → ")}. ` : ""}El orden se recuerda en este navegador.</p>
+      </Card>
       {loading ? <div role="status" className="flex items-center justify-center gap-2 py-8 text-sm text-[var(--muted)]"><Loader2 size={18} className="animate-spin" /> Actualizando nuestra lista…</div> : error ? null : visible.length ? <>
-        <div className="grid min-w-0 grid-cols-1 gap-3 md:hidden">{visible.map((guest) => <Card key={guest.id} className="min-w-0 p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="break-words font-serif text-xl">{guest.first_name} {guest.last_name}</h2><p className="mt-1 break-words text-xs text-[var(--muted)]">{groupById.get(guest.group_id || "")?.name || "Sin grupo"} · {sideName(guest.relationship_side)}</p></div><Button className="min-h-11 shrink-0" variant="ghost" size="sm" onClick={() => openEdit(guest)} aria-label={`Editar ${guest.first_name} ${guest.last_name}`}><Pencil size={16} /></Button></div>
+        <div className="grid min-w-0 grid-cols-1 gap-3 md:hidden">{visible.map((guest, index) => <Fragment key={guest.id}>{sortMode === "group_type" && (index === 0 || guestGroupType(visible[index - 1], groupById) !== guestGroupType(guest, groupById)) ? <h2 className="mt-3 border-b border-[var(--line)] pb-2 font-serif text-2xl">{GROUP_TYPE_LABELS[guestGroupType(guest, groupById)]}</h2> : null}<Card className="min-w-0 p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="break-words font-serif text-xl">{guest.first_name} {guest.last_name}</h2><p className="mt-1 break-words text-xs text-[var(--muted)]">{groupById.get(guest.group_id || "")?.name || "Sin grupo"} · {sideName(guest.relationship_side)}</p></div><Button className="min-h-11 shrink-0" variant="ghost" size="sm" onClick={() => openEdit(guest)} aria-label={`Editar ${guest.first_name} ${guest.last_name}`}><Pencil size={16} /></Button></div>
           <div className="mt-3 grid grid-cols-1 gap-2">{(["civil", "church", "party"] as EventKey[]).map((type) => <div key={type} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--cream)] px-3 py-2"><span className="text-xs font-medium">{EVENT_LABELS[type]}</span>{eventBadge(guest.id, type)}</div>)}</div>
           <div className="mt-3 flex flex-wrap gap-2">{guest.is_child ? <StatusBadge tone="moss">Niño / menor</StatusBadge> : null}{guest.dietary_notes ? <StatusBadge tone="burgundy">Atención a la alimentación</StatusBadge> : null}</div>
           {guest.dietary_notes ? <p className="mt-2 break-words text-xs leading-5 text-[var(--burgundy)]">{guest.dietary_notes}</p> : null}<p className="mt-2 break-words text-xs text-[var(--muted)]">{guest.phone || guest.email || "Contacto sin cargar"}</p>
-        </Card>)}</div>
-        <Card className="hidden overflow-hidden md:block"><div className="overflow-x-auto"><table className="w-full min-w-[800px] border-collapse text-left text-sm"><thead className="bg-[var(--cream-2)] text-xs uppercase tracking-[0.08em] text-[var(--muted)]"><tr><th className="px-4 py-3">Invitado</th><th className="px-4 py-3">Familia / grupo</th><th className="px-4 py-3">Civil</th><th className="px-4 py-3">Iglesia</th><th className="px-4 py-3">Fiesta</th><th className="px-4 py-3">Vínculo</th><th className="px-4 py-3">Acciones</th></tr></thead><tbody className="divide-y divide-[var(--line)]">{visible.map((guest) => <tr key={guest.id} className="hover:bg-[var(--cream)]/60"><td className="max-w-64 px-4 py-3"><div className="flex flex-wrap items-center gap-2"><span className="break-words font-medium">{guest.first_name} {guest.last_name}</span>{guest.is_child ? <Baby size={15} aria-label="Niño / menor" className="text-[var(--moss)]" /> : null}</div><p className="mt-1 break-words text-xs text-[var(--muted)]">{guest.phone || guest.email || "Contacto sin cargar"}</p>{guest.dietary_notes ? <p className="mt-1 break-words text-xs text-[var(--burgundy)]">{guest.dietary_notes}</p> : null}</td><td className="max-w-48 break-words px-4 py-3 text-xs text-[var(--muted)]">{groupById.get(guest.group_id || "")?.name || "Sin grupo"}</td>{(["civil", "church", "party"] as EventKey[]).map((type) => <td key={type} className="px-4 py-3">{eventBadge(guest.id, type)}</td>)}<td className="px-4 py-3 text-xs text-[var(--muted)]">{sideName(guest.relationship_side)}</td><td className="px-4 py-3"><Button className="min-h-11" variant="ghost" size="sm" onClick={() => openEdit(guest)} aria-label={`Editar ${guest.first_name} ${guest.last_name}`}><Pencil size={15} /></Button></td></tr>)}</tbody></table></div></Card>
+        </Card></Fragment>)}</div>
+        <Card className="hidden overflow-hidden md:block"><div className="overflow-x-auto"><table className="w-full min-w-[800px] border-collapse text-left text-sm"><thead className="bg-[var(--cream-2)] text-xs uppercase tracking-[0.08em] text-[var(--muted)]"><tr><th className="px-4 py-3">Invitado</th><th className="px-4 py-3">Familia / grupo</th><th className="px-4 py-3">Civil</th><th className="px-4 py-3">Iglesia</th><th className="px-4 py-3">Fiesta</th><th className="px-4 py-3">Vínculo</th><th className="px-4 py-3">Acciones</th></tr></thead><tbody className="divide-y divide-[var(--line)]">{visible.map((guest, index) => <Fragment key={guest.id}>{sortMode === "group_type" && (index === 0 || guestGroupType(visible[index - 1], groupById) !== guestGroupType(guest, groupById)) ? <tr className="bg-[var(--moss-soft)]"><th scope="rowgroup" colSpan={7} className="px-4 py-3 font-serif text-lg text-[var(--moss-dark)]">{GROUP_TYPE_LABELS[guestGroupType(guest, groupById)]}</th></tr> : null}<tr className="hover:bg-[var(--cream)]/60"><td className="max-w-64 px-4 py-3"><div className="flex flex-wrap items-center gap-2"><span className="break-words font-medium">{guest.first_name} {guest.last_name}</span>{guest.is_child ? <Baby size={15} aria-label="Niño / menor" className="text-[var(--moss)]" /> : null}</div><p className="mt-1 break-words text-xs text-[var(--muted)]">{guest.phone || guest.email || "Contacto sin cargar"}</p>{guest.dietary_notes ? <p className="mt-1 break-words text-xs text-[var(--burgundy)]">{guest.dietary_notes}</p> : null}</td><td className="max-w-48 break-words px-4 py-3 text-xs text-[var(--muted)]">{groupById.get(guest.group_id || "")?.name || "Sin grupo"}</td>{(["civil", "church", "party"] as EventKey[]).map((type) => <td key={type} className="px-4 py-3">{eventBadge(guest.id, type)}</td>)}<td className="px-4 py-3 text-xs text-[var(--muted)]">{sideName(guest.relationship_side)}</td><td className="px-4 py-3"><Button className="min-h-11" variant="ghost" size="sm" onClick={() => openEdit(guest)} aria-label={`Editar ${guest.first_name} ${guest.last_name}`}><Pencil size={15} /></Button></td></tr></Fragment>)}</tbody></table></div></Card>
       </> : <EmptyState icon={Users} title={guests.length ? "No hay invitados con estos filtros" : "Nuestra lista empieza acá"} description={guests.length ? "Probá otra respuesta, evento o grupo." : "Agregá a las personas con las que queremos compartir el gran día."} action={<Button onClick={openNew}><Plus size={16} /> Agregar invitado</Button>} />}
 
       <Modal open={modalOpen && !groupModalOpen} onClose={() => { if (!saving) setModalOpen(false); }} title={editing ? "Editar invitado" : "Nuevo invitado"} description="La asistencia se maneja de manera independiente para civil, iglesia y fiesta." size="lg">
