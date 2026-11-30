@@ -6,6 +6,7 @@ export const GROUP_TYPE_LABELS = {
   family: "Familias",
   godfathers: "Padrinos",
   godmothers: "Madrinas",
+  godparents: "Padrinos y madrinas",
   friends: "Amigos",
   couple: "Parejas",
   other: "Otros grupos",
@@ -16,6 +17,7 @@ export const DEFAULT_GROUP_ORDER: GroupOrderKey[] = [
   "family",
   "godfathers",
   "godmothers",
+  "godparents",
   "friends",
   "couple",
   "other",
@@ -29,7 +31,7 @@ export function normalizeGroupOrder(value: unknown): GroupOrderKey[] {
     : [];
   const order = [...new Set([...keys, ...DEFAULT_GROUP_ORDER])];
   // Place new sections beside families when restoring preferences saved before they existed.
-  const missing = (["godfathers", "godmothers"] as const).filter((key) => !keys.includes(key));
+  const missing = (["godfathers", "godmothers", "godparents"] as const).filter((key) => !keys.includes(key));
   const existing = order.filter((key) => !missing.includes(key as (typeof missing)[number]));
   existing.splice(existing.indexOf("family") + 1, 0, ...missing);
   return existing;
@@ -43,6 +45,7 @@ export function guestGroupType(guest: Guest, groups: ReadonlyMap<string, GuestGr
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
     .toLowerCase();
+  if (/^(?:madrina\/padrino|padrinos y madrinas)$/.test(name)) return "godparents";
   if (/^padrinos?(?:\s|$)/.test(name)) return "godfathers";
   if (/^madrinas?(?:\s|$)/.test(name)) return "godmothers";
   return group.group_type === "family" || group.group_type === "friends" || group.group_type === "couple"

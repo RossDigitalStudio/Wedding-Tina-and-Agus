@@ -84,6 +84,7 @@ test("stored priorities recover from duplicate, removed or malformed categories"
     "family",
     "godfathers",
     "godmothers",
+    "godparents",
     "couple",
     "other",
     "none",
@@ -128,6 +129,15 @@ test("old saved priorities gain the new sections and keep the previous relative 
     upgraded.filter((key) => old.includes(key)),
     old,
   );
-  assert.deepEqual(upgraded, ["friends", "family", "godfathers", "godmothers", "couple", "other", "none"]);
+  assert.deepEqual(upgraded, [
+    "friends",
+    "family",
+    "godfathers",
+    "godmothers",
+    "godparents",
+    "couple",
+    "other",
+    "none",
+  ]);
   assert.deepEqual(normalizeGroupOrder(upgraded), upgraded);
 });

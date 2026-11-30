@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpDown, TableProperties, Baby, CheckCircle2, Clock3, Loader2, Pencil, Plus, Search, Trash2, UserRoundPlus, Users } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { GuestExcel } from "@/components/planner/guest-excel";
+import { capitalizeName } from "@/lib/guest-workbook";
 import { PageHeader } from "@/components/planner/page-header";
 import { useWedding } from "@/components/planner/wedding-context";
 import { Button } from "@/components/ui/button";
@@ -185,7 +187,7 @@ export default function GuestsPage() {
     let guestWritten = false;
     try {
       const supabase = createClient();
-      const payload = { wedding_id: wedding.id, first_name: draft.first_name.trim(), last_name: draft.last_name.trim(), group_id: draft.group_id || null, phone: draft.phone.trim() || null, email: draft.email.trim() || null, relationship_side: draft.relationship_side, is_child: draft.is_child, dietary_notes: draft.dietary_notes.trim() || null, notes: draft.notes.trim() || null };
+      const payload = { wedding_id: wedding.id, first_name: capitalizeName(draft.first_name), last_name: capitalizeName(draft.last_name), group_id: draft.group_id || null, phone: draft.phone.trim() || null, email: draft.email.trim() || null, relationship_side: draft.relationship_side, is_child: draft.is_child, dietary_notes: draft.dietary_notes.trim() || null, notes: draft.notes.trim() || null };
       const result = guestIdBefore
         ? await supabase.from("guests").update(payload).eq("id", guestIdBefore).eq("wedding_id", wedding.id).select("id").single()
         : await supabase.from("guests").insert(payload).select("id").single();
@@ -253,6 +255,7 @@ export default function GuestsPage() {
       <div className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">{[{ label: "En nuestra lista", value: stats.total, icon: Users }, { label: "Fiesta confirmados", value: stats.confirmedParty, icon: CheckCircle2 }, { label: "Fiesta por responder", value: partyPending, icon: Clock3 }, { label: "Niños en la lista", value: guests.filter((guest) => guest.is_child).length, icon: Baby }].map(({ label, value, icon: Icon }) => <Card key={label} className="min-w-0 p-4"><Icon size={18} className="text-[var(--moss)]" /><p className="mt-2 text-xs text-[var(--muted)]">{label}</p><p className="mt-1 text-2xl font-semibold">{loading || error ? "—" : value}</p></Card>)}</div>
       {notice ? <p role="status" className="rounded-xl bg-[var(--moss-soft)] p-3 text-sm text-[var(--moss-dark)]">{notice}</p> : null}
       {error ? <div role="alert" className="rounded-xl bg-[var(--burgundy-soft)] p-4 text-sm text-[var(--burgundy)]">{error}<Button className="mt-2" disabled={loading} variant="secondary" onClick={() => void load()}>Reintentar</Button></div> : null}
+      <GuestExcel weddingId={wedding.id} guests={guests} groups={groups} invitations={invitations} disabled={loading || !!error} onChanged={load} />
       <Card className="min-w-0 p-4"><div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <div className="relative min-w-0 sm:col-span-2 xl:col-span-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" size={16} /><Input aria-label="Buscar invitado" className="min-w-0 w-full pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por nombre o grupo…" /></div>
         <Select aria-label="Filtrar por evento" className="min-w-0 w-full" value={eventFilter} onChange={(event) => setEventFilter(event.target.value)}><option value="all">Todos los eventos</option><option value="civil">Civil</option><option value="church">Iglesia</option><option value="party">Fiesta</option></Select>
