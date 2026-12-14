@@ -53,6 +53,9 @@ export default function GuestsPage() {
   const [draft, setDraft] = useState(blankGuest);
   const [inviteDraft, setInviteDraft] = useState<InviteDraft>(blankInvites);
   const [saving, setSaving] = useState(false);
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const [deleteAllText, setDeleteAllText] = useState("");
+  const [deleteAllError, setDeleteAllError] = useState("");
   const [groupName, setGroupName] = useState("");
   const [groupType, setGroupType] = useState("family");
   const [loading, setLoading] = useState(true);
@@ -237,6 +240,23 @@ export default function GuestsPage() {
     finally { setSaving(false); }
   }
 
+  async function removeAllGuests() {
+    if (saving || loading || error || deleteAllText !== "ELIMINAR") return;
+    setSaving(true); setDeleteAllError(""); setNotice("");
+    try {
+      const supabase = createClient();
+      const result = await supabase.from("guests").delete({ count: "exact" }).eq("wedding_id", wedding.id);
+      if (result.error) throw result.error;
+      if (!result.count) throw new Error("No se eliminaron registros");
+      setDeleteAllOpen(false); setDeleteAllText("");
+      setQuery(""); setEventFilter("all"); setRsvpFilter("all"); setGroupFilter("all"); setSideFilter("all");
+      setNotice(`Se eliminaron ${result.count} invitados.`);
+      await load();
+    } catch {
+      setDeleteAllError("No pudimos eliminar todos los invitados. Revisá la lista e intentá nuevamente.");
+    } finally { setSaving(false); }
+  }
+
   function invitationFor(guestId: string, type: EventKey) {
     return (invitationsByGuest.get(guestId) || []).find((invitation) => invitation.event_type === type);
   }
@@ -255,7 +275,8 @@ export default function GuestsPage() {
       <div className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">{[{ label: "En nuestra lista", value: stats.total, icon: Users }, { label: "Fiesta confirmados", value: stats.confirmedParty, icon: CheckCircle2 }, { label: "Fiesta por responder", value: partyPending, icon: Clock3 }, { label: "Niños en la lista", value: guests.filter((guest) => guest.is_child).length, icon: Baby }].map(({ label, value, icon: Icon }) => <Card key={label} className="min-w-0 p-4"><Icon size={18} className="text-[var(--moss)]" /><p className="mt-2 text-xs text-[var(--muted)]">{label}</p><p className="mt-1 text-2xl font-semibold">{loading || error ? "—" : value}</p></Card>)}</div>
       {notice ? <p role="status" className="rounded-xl bg-[var(--moss-soft)] p-3 text-sm text-[var(--moss-dark)]">{notice}</p> : null}
       {error ? <div role="alert" className="rounded-xl bg-[var(--burgundy-soft)] p-4 text-sm text-[var(--burgundy)]">{error}<Button className="mt-2" disabled={loading} variant="secondary" onClick={() => void load()}>Reintentar</Button></div> : null}
-      <GuestExcel weddingId={wedding.id} guests={guests} groups={groups} invitations={invitations} disabled={loading || !!error} onChanged={load} />
+      <GuestExcel weddingId={wedding.id} guests={guests} groups={groups} invitations={invitations} disabled={loading || !!error || saving || deleteAllOpen} onChanged={load} />
+      <div className="flex justify-end"><Button variant="danger" disabled={loading || !!error || saving || !guests.length} onClick={() => { setDeleteAllText(""); setDeleteAllError(""); setDeleteAllOpen(true); }}><Trash2 size={16} /> Eliminar todos los invitados</Button></div>
       <Card className="min-w-0 p-4"><div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <div className="relative min-w-0 sm:col-span-2 xl:col-span-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" size={16} /><Input aria-label="Buscar invitado" className="min-w-0 w-full pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por nombre o grupo…" /></div>
         <Select aria-label="Filtrar por evento" className="min-w-0 w-full" value={eventFilter} onChange={(event) => setEventFilter(event.target.value)}><option value="all">Todos los eventos</option><option value="civil">Civil</option><option value="church">Iglesia</option><option value="party">Fiesta</option></Select>
@@ -301,6 +322,15 @@ export default function GuestsPage() {
           <div className="grid gap-4 sm:grid-cols-2"><Field label="Alimentación / alergias"><Textarea value={draft.dietary_notes} onChange={(e) => setDraft({ ...draft, dietary_notes: e.target.value })} placeholder="Vegetariano, celiaquía, alergias..." /></Field><Field label="Notas"><Textarea value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></Field></div>
           <div className="flex flex-wrap justify-between gap-2"><div>{editing ? <Button type="button" variant="danger" onClick={() => void removeGuest(editing)}><Trash2 size={15} />Eliminar</Button> : null}</div><div className="flex gap-2"><Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>Cancelar</Button><Button type="submit" disabled={saving}>{saving ? <Loader2 size={16} className="animate-spin" /> : null} Guardar invitado</Button></div></div>
           </fieldset>
+        </form>
+      </Modal>
+
+      <Modal open={deleteAllOpen} onClose={() => { if (!saving) setDeleteAllOpen(false); }} title="¿Eliminar todos los invitados?" size="sm">
+        <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); void removeAllGuests(); }}>
+          <p className="text-sm text-[var(--burgundy)]">Se eliminarán permanentemente los invitados del Civil, Iglesia y Fiesta, sin importar los filtros activos, junto con sus confirmaciones y asignaciones vinculadas. Esta acción no se puede deshacer. Exportá el Excel antes si necesitás conservar una copia.</p>
+          {deleteAllError ? <p role="alert" className="text-sm text-[var(--burgundy)]">{deleteAllError}</p> : null}
+          <Field label="Escribí ELIMINAR para confirmar"><Input autoComplete="off" disabled={saving} value={deleteAllText} onChange={(event) => setDeleteAllText(event.target.value)} placeholder="ELIMINAR" /></Field>
+          <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="secondary" disabled={saving} onClick={() => setDeleteAllOpen(false)}>Cancelar</Button><Button type="submit" variant="danger" disabled={saving || deleteAllText !== "ELIMINAR"}>{saving ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Eliminar todos</Button></div>
         </form>
       </Modal>
 
