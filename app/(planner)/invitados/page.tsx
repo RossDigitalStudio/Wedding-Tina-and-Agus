@@ -269,24 +269,32 @@ export default function GuestsPage() {
     return selecting ? <input type="checkbox" className="h-5 w-5 shrink-0 accent-[var(--moss)]" aria-label={`Seleccionar a ${guest.first_name} ${guest.last_name}`} checked={selected.includes(guest.id)} disabled={saving} onChange={() => toggleGuest(guest.id)} /> : null;
   }
 
-  async function inviteSelectedToCivil() {
+  async function changeSelectedInvitations(type: EventKey, invited: boolean) {
     if (saving || loading || error || !selected.length) return;
     const ids = guests.filter((guest) => selected.includes(guest.id)).map((guest) => guest.id);
-    if (!ids.length || !confirm(`¿Invitar al Civil a las ${ids.length} personas seleccionadas? Se conservarán las confirmaciones existentes.`)) return;
+    const label = EVENT_LABELS[type];
+    const action = invited ? "Invitar" : "Desinvitar";
+    const assigned = !invited && type === "party" ? assignments.filter((assignment) => ids.includes(assignment.guest_id)).length : 0;
+    const warning = invited ? "Se conservarán las confirmaciones existentes." : "Se restablecerán a pendiente las confirmaciones de este evento. No se eliminarán los invitados.";
+    if (!ids.length || !confirm(`¿${action} a ${ids.length} personas seleccionadas — ${label}? ${warning}${assigned ? ` Hay ${assigned} asignaciones de mesa vinculadas; sus lugares seguirán reservados hasta que los quites desde Mesas.` : ""}`)) return;
     setSaving(true); setBulkError(""); setNotice("");
     try {
       const supabase = createClient();
-      // Insert only missing invitations; existing confirmations are never overwritten.
-      const rows = ids.map((id) => ({ wedding_id: wedding.id, guest_id: id, event_type: "civil", invited: true, rsvp: "pending" }));
-      const inserted = await supabase.from("guest_invitations").upsert(rows, { onConflict: "guest_id,event_type", ignoreDuplicates: true });
-      if (inserted.error) throw inserted.error;
-      const updated = await supabase.from("guest_invitations").update({ invited: true }).eq("wedding_id", wedding.id).eq("event_type", "civil").in("guest_id", ids).select("guest_id");
-      if (updated.error || updated.data?.length !== ids.length) throw new Error("bulk civil");
-      setSelected([]); setSelecting(false);
-      setNotice(`${ids.length} personas seleccionadas quedaron invitadas al Civil.`);
+      if (invited) {
+        const rows = ids.map((id) => ({ wedding_id: wedding.id, guest_id: id, event_type: type, invited: true, rsvp: "pending" }));
+        const inserted = await supabase.from("guest_invitations").upsert(rows, { onConflict: "guest_id,event_type", ignoreDuplicates: true });
+        if (inserted.error) throw inserted.error;
+        const updated = await supabase.from("guest_invitations").update({ invited: true }).eq("wedding_id", wedding.id).eq("event_type", type).in("guest_id", ids).select("guest_id");
+        if (updated.error || updated.data?.length !== ids.length) throw new Error("bulk invitation");
+      } else {
+        const rows = ids.map((id) => ({ wedding_id: wedding.id, guest_id: id, event_type: type, invited: false, rsvp: "pending" }));
+        const updated = await supabase.from("guest_invitations").upsert(rows, { onConflict: "guest_id,event_type" }).select("guest_id");
+        if (updated.error || updated.data?.length !== ids.length) throw new Error("bulk uninvite");
+      }
+      setNotice(`${label}: ${ids.length} personas quedaron ${invited ? "invitadas" : "sin invitación"}.`);
       await load();
     } catch {
-      setBulkError("No pudimos completar todas las invitaciones. Actualizá la lista y reintentá; las confirmaciones existentes se conservan.");
+      setBulkError("No pudimos completar la operación. Revisá la lista y reintentá.");
       await load();
     } finally { setSaving(false); }
   }
@@ -332,12 +340,21 @@ export default function GuestsPage() {
           <Button variant="secondary" disabled={saving || loading || !!error || !guests.length} onClick={() => { setSelecting(!selecting); setSelected([]); setBulkError(""); }}><ListChecks size={17} /> {selecting ? "Cancelar selección" : "Seleccionar invitados"}</Button>
         </div>
         {selecting ? <div className="space-y-3 border-t border-[var(--line)] pt-3">
-          <p className="text-sm text-[var(--muted)]">Marcá las personas que querés invitar al Civil. La selección se conserva al cambiar de vista o filtros.</p>
+          <p className="text-sm text-[var(--muted)]">Marcá las personas y elegí a qué evento invitarlas o desinvitarlas. La selección se conserva al cambiar de vista, filtros o al aplicar una acción.</p>
           <div className="flex flex-wrap items-center gap-2">
             <span role="status" className="text-sm font-semibold">{selected.length} seleccionados</span>
             <Button size="sm" variant="ghost" disabled={saving || !visible.length} onClick={() => setSelected((current) => [...new Set([...current, ...visible.map((guest) => guest.id)])])}>Seleccionar visibles</Button>
             <Button size="sm" variant="ghost" disabled={saving || !selected.length} onClick={() => setSelected([])}>Limpiar selección</Button>
-            <Button disabled={saving || loading || !!error || !selected.length} onClick={() => void inviteSelectedToCivil()}>{saving ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />} Invitar al Civil</Button>
+            {saving ? <Loader2 size={16} className="animate-spin" aria-label="Guardando cambios" /> : null}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {(["civil", "church", "party"] as EventKey[]).map((type) => (
+              <div key={type} className="space-y-2 rounded-xl border border-[var(--line)] p-3">
+                <h3 className="text-sm font-semibold">{EVENT_LABELS[type]}</h3>
+                <Button className="w-full" size="sm" disabled={saving || loading || !!error || !selected.length} onClick={() => void changeSelectedInvitations(type, true)}><CheckCircle2 size={16} /> Invitar</Button>
+                <Button className="w-full" size="sm" variant="danger" disabled={saving || loading || !!error || !selected.length} onClick={() => void changeSelectedInvitations(type, false)}>Desinvitar</Button>
+              </div>
+            ))}
           </div>
           {bulkError ? <p role="alert" className="text-sm text-[var(--burgundy)]">{bulkError}</p> : null}
         </div> : null}
