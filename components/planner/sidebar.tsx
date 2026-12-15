@@ -34,7 +34,7 @@ const items = [
   { href: "/mesas", label: "Mesas", icon: TableProperties },
   { href: "/capitanes", label: "Capitanes de mesa", icon: Crown },
   { href: "/souvenirs", label: "Souvenirs y regalos", icon: Gift },
-  { href: "/carioca", label: "Carioca / Cotillón", icon: PartyPopper },
+  { href: "/carioca", label: "Detalles de fiesta", icon: PartyPopper },
   { href: "/presupuesto", label: "Presupuesto", icon: WalletCards },
   { href: "/proveedores", label: "Proveedores", icon: Store },
   { href: "/documentacion", label: "Documentación", icon: ClipboardList },

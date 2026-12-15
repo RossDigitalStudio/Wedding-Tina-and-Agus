@@ -49,7 +49,7 @@ export function Topbar() {
             ["/mesas", "Mesas"],
             ["/capitanes", "Capitanes de mesa"],
             ["/souvenirs", "Souvenirs y regalos"],
-            ["/carioca", "Carioca / Cotillón"],
+            ["/carioca", "Detalles de fiesta"],
             ["/presupuesto", "Presupuesto"],
             ["/proveedores", "Proveedores"],
             ["/documentacion", "Documentación"],
