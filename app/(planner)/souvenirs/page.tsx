@@ -33,7 +33,7 @@ export default function GiftsPage() {
   const [includeDeclined, setIncludeDeclined] = useState(true);
   const [query, setQuery] = useState("");
   const [guestView, setGuestView] = useState<"list" | "grid">("list");
-  const [groupFilter, setGroupFilter] = useState("all");
+  const [groupFilter, setGroupFilter] = useState("none");
   const [selected, setSelected] = useState<string[]>([]);
   const [target, setTarget] = useState("");
   const [groupOpen, setGroupOpen] = useState(false);
@@ -70,8 +70,9 @@ export default function GiftsPage() {
   const ungrouped = active.filter(g => !memberMap.has(g.id));
   const activeGroups = new Set(active.map(g => memberMap.get(g.id)).filter(Boolean)).size;
   const deliveryCount = activeGroups + ungrouped.length;
+  const groupedPartyCount = party.filter(g => memberMap.has(g.id)).length;
   const visible = party.filter(g => normalize(fullName(g) + " " + (groupMap.get(memberMap.get(g.id) || "") || "")).includes(normalize(query)) &&
-    (groupFilter === "all" || (groupFilter === "none" ? !memberMap.has(g.id) : memberMap.get(g.id) === groupFilter)));
+    (groupFilter === "all" || (groupFilter === "none" ? !memberMap.has(g.id) : groupFilter === "grouped" ? memberMap.has(g.id) : memberMap.get(g.id) === groupFilter)));
   const busy = saving || loading || !!error;
   const needed = (item: Item) => (item.distribution === "group" ? deliveryCount : active.length) * item.units + item.extra;
 
@@ -142,7 +143,7 @@ export default function GiftsPage() {
     try {
       const r=await createClient().from(table).delete().eq("wedding_id",wedding.id).eq("id",id).select("id").single();
       if(r.error) throw new Error("delete");
-      if(table==="gift_groups"){if(target===id)setTarget("");if(groupFilter===id)setGroupFilter("all");}
+      if(table==="gift_groups"){if(target===id)setTarget("");if(groupFilter===id)setGroupFilter("none");}
       setNotice("Eliminado correctamente."); await load();
     } catch {setNotice("No se pudo eliminar. Reintentá.");}
     finally{setSaving(false);}
@@ -161,7 +162,8 @@ export default function GiftsPage() {
     </section>
     <section className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-serif text-2xl"><Users size={20}/> Grupos de entrega</h2><Button variant="secondary" disabled={busy} onClick={()=>editGroup()}><Plus size={16}/> Nuevo grupo</Button></div><p className="text-sm text-[var(--muted)]">Estos grupos no modifican las categorías de Invitados. Una persona puede pertenecer a un solo grupo de entrega.</p>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{groups.map(group=>{const people=party.filter(g=>memberMap.get(g.id)===group.id);return <Card key={group.id} className="p-4"><div className="flex justify-between gap-2"><div><h3 className="break-words font-serif text-lg">{group.name}</h3><p className="text-xs text-[var(--muted)]">{people.length} invitados a la Fiesta</p></div><div className="flex gap-1"><Button size="sm" variant="ghost" disabled={busy} aria-label={"Editar "+group.name} onClick={()=>editGroup(group)}><Pencil size={15}/></Button><Button size="sm" variant="ghost" disabled={busy} aria-label={"Eliminar "+group.name} onClick={()=>void removeRecord("gift_groups",group.id,group.name)}><Trash2 size={15}/></Button></div></div><div className="mt-3 space-y-1 text-sm">{people.length?people.map(g=><p key={g.id}>{fullName(g)} {invitationMap.get(g.id)?.rsvp==="declined"?<span className="text-[var(--muted)]">(No asiste)</span>:null}</p>):<p className="text-[var(--muted)]">Sin integrantes invitados actualmente.</p>}</div><Button size="sm" variant="ghost" className="mt-2" onClick={()=>{setGroupFilter(group.id);setTarget(group.id);}}>Ver integrantes</Button></Card>})}</div>
-      <Card className="space-y-3 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">Agrupar invitados</h3><div role="group" aria-label="Vista de invitados" className="flex gap-1 rounded-xl bg-[var(--cream)] p-1"><Button size="sm" variant={guestView==="list"?"secondary":"ghost"} aria-pressed={guestView==="list"} onClick={()=>setGuestView("list")}><List size={16}/> Lista</Button><Button size="sm" variant={guestView==="grid"?"secondary":"ghost"} aria-pressed={guestView==="grid"} onClick={()=>setGuestView("grid")}><LayoutGrid size={16}/> Cuadrícula</Button></div></div><div className="grid gap-2 sm:grid-cols-2"><div className="relative"><Search size={16} className="absolute left-3 top-3"/><Input className="w-full pl-9" placeholder="Buscar por nombre o grupo" value={query} onChange={e=>setQuery(e.target.value)}/></div><Select aria-label="Filtrar invitados por grupo" className="w-full" value={groupFilter} onChange={e=>setGroupFilter(e.target.value)}><option value="all">Todos los invitados a Fiesta</option><option value="none">Sin agrupar</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select></div>
+      <Card className="space-y-3 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">Agrupar invitados</h3><div role="group" aria-label="Vista de invitados" className="flex gap-1 rounded-xl bg-[var(--cream)] p-1"><Button size="sm" variant={guestView==="list"?"secondary":"ghost"} aria-pressed={guestView==="list"} onClick={()=>setGuestView("list")}><List size={16}/> Lista</Button><Button size="sm" variant={guestView==="grid"?"secondary":"ghost"} aria-pressed={guestView==="grid"} onClick={()=>setGuestView("grid")}><LayoutGrid size={16}/> Cuadrícula</Button></div></div><div className="grid gap-2 sm:grid-cols-2"><div className="relative"><Search size={16} className="absolute left-3 top-3"/><Input className="w-full pl-9" placeholder="Buscar por nombre o grupo" value={query} onChange={e=>setQuery(e.target.value)}/></div><Select aria-label="Filtrar invitados por grupo" className="w-full" value={groupFilter} onChange={e=>setGroupFilter(e.target.value)}><option value="none">Sin agrupar ({party.length-groupedPartyCount})</option><option value="grouped">Agrupados ({groupedPartyCount})</option><option value="all">Todos los invitados ({party.length})</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select></div>
+      <p className="text-xs text-[var(--muted)]">Seleccioná una o más personas. Al agruparlas dejarán de aparecer en la vista Sin agrupar. También podés crear un grupo de una sola persona.</p>
       <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{selected.length} seleccionados</span><Button variant="ghost" size="sm" disabled={busy||!visible.length} onClick={()=>setSelected(old=>[...new Set([...old,...visible.map(g=>g.id)])])}>Seleccionar visibles</Button><Button variant="ghost" size="sm" disabled={busy||!selected.length} onClick={()=>setSelected([])}>Limpiar selección</Button></div>
       <div className="flex flex-wrap gap-2"><Button disabled={busy||!selected.length} onClick={groupSelected}><Users size={16}/> Agrupar</Button><Button variant="secondary" disabled={busy||!selected.length} onClick={()=>void assign(true)}>Quitar del grupo</Button></div>
       {groups.length>0?<details className="rounded-xl border border-[var(--line)] p-3"><summary className="cursor-pointer text-sm font-medium">Agregar a un grupo existente</summary><div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"><Select aria-label="Grupo de destino" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Elegir grupo</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select><Button variant="secondary" disabled={busy||!selected.length||!target} onClick={()=>void assign()}>Agregar al grupo</Button></div></details>:null}
@@ -169,16 +171,17 @@ export default function GiftsPage() {
         {visible.map(g=>{
           const checked=selected.includes(g.id);
           const groupName=groupMap.get(memberMap.get(g.id)||"");
+          const grouped=memberMap.has(g.id);
           const declined=invitationMap.get(g.id)?.rsvp==="declined";
-          return <label key={g.id} className={guestView==="grid" ? `flex min-w-0 cursor-pointer flex-col gap-2 rounded-xl border p-3 transition ${checked?"border-[var(--moss)] bg-[var(--moss-soft)] ring-1 ring-[var(--moss)]":"border-[var(--line)] bg-white hover:bg-[var(--cream)]"}` : `flex cursor-pointer items-center gap-3 px-3 py-3 ${checked?"bg-[var(--moss-soft)]":""}`}>
+          return <label key={g.id} className={guestView==="grid" ? `flex min-w-0 cursor-pointer flex-col gap-2 rounded-xl border p-3 transition ${checked?"border-[var(--moss)] bg-[var(--moss-soft)] ring-1 ring-[var(--moss)]":grouped?"border-emerald-300 bg-emerald-50":"border-[var(--line)] bg-white hover:bg-[var(--cream)]"}` : `flex cursor-pointer items-center gap-3 px-3 py-3 ${checked?"bg-[var(--moss-soft)]":grouped?"bg-emerald-50":""}`}>
             <div className={guestView==="grid"?"flex w-full items-center justify-between gap-2":"flex shrink-0 items-center"}>
               <input type="checkbox" aria-label={"Seleccionar a "+fullName(g)} className="h-5 w-5 shrink-0 accent-[var(--moss)]" disabled={busy} checked={checked} onChange={e=>setSelected(old=>e.target.checked?[...new Set([...old,g.id])]:old.filter(id=>id!==g.id))}/>
               {guestView==="grid"?<span className="text-[var(--moss)]"><Users size={17} aria-hidden="true"/></span>:null}
             </div>
-            <div className="min-w-0"><p className="break-words text-sm font-medium">{fullName(g)}</p><p className="mt-1 break-words text-xs text-[var(--muted)]">{groupName||"Sin agrupar"}{declined?" · No asiste":""}</p></div>
+            <div className="min-w-0"><p className="break-words text-sm font-medium">{fullName(g)}</p><p className="mt-1 break-words text-xs text-[var(--muted)]">{groupName||"Sin agrupar"}{declined?" · No asiste":""}</p>{grouped?<span className="mt-2 inline-flex items-center rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-semibold text-emerald-800">Agrupado</span>:null}</div>
           </label>;
         })}
-        {!visible.length?<p className="col-span-full p-4 text-sm text-[var(--muted)]">No hay invitados con este filtro.</p>:null}
+        {!visible.length?<p className="col-span-full p-4 text-sm text-[var(--muted)]">{!loading && !error && !query.trim() && groupFilter==="none" && party.length>0 && groupedPartyCount===party.length?"¡Todos los invitados a la Fiesta están agrupados!":"No hay invitados con este filtro."}</p>:null}
       </div>
       <Link href="/invitados" className="text-sm text-[var(--moss)] underline">Ir a la lista general de invitados</Link></Card>
     </section>
