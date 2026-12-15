@@ -43,12 +43,13 @@ export function Topbar() {
         </div>
       </header>
       {open ? (
-        <div className="absolute right-4 top-16 z-40 w-56 rounded-2xl border border-[var(--line)] bg-white p-2 shadow-xl lg:hidden">
+        <div className="absolute right-4 top-16 z-40 w-56 max-h-[calc(100dvh-9rem)] overflow-y-auto rounded-2xl border border-[var(--line)] bg-white p-2 shadow-xl lg:hidden">
           {[
             ["/invitacion", "Invitación"],
             ["/mesas", "Mesas"],
             ["/capitanes", "Capitanes de mesa"],
             ["/souvenirs", "Souvenirs y regalos"],
+            ["/carioca", "Carioca / Cotillón"],
             ["/presupuesto", "Presupuesto"],
             ["/proveedores", "Proveedores"],
             ["/documentacion", "Documentación"],
