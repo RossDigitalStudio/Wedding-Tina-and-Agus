@@ -47,6 +47,7 @@ export function Topbar() {
           {[
             ["/invitacion", "Invitación"],
             ["/mesas", "Mesas"],
+            ["/capitanes", "Capitanes de mesa"],
             ["/souvenirs", "Souvenirs y regalos"],
             ["/presupuesto", "Presupuesto"],
             ["/proveedores", "Proveedores"],
