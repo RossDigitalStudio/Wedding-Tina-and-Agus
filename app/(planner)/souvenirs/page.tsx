@@ -1,0 +1,154 @@
+"use client";
+
+import { Gift, Users, Package, Plus, Pencil, Trash2, Loader2, Search } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { PageHeader } from "@/components/planner/page-header";
+import { useWedding } from "@/components/planner/wedding-context";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Modal } from "@/components/ui/modal";
+import { createClient } from "@/lib/supabase/client";
+import type { Guest, GuestInvitation } from "@/lib/types";
+
+type Group = { id: string; name: string };
+type Member = { guest_id: string; group_id: string };
+type Item = { id: string; name: string; kind: string; distribution: "group" | "person"; units: number; extra: number; ordered: number; notes: string };
+const blankItem: Omit<Item, "id"> = { name: "", kind: "Souvenir", distribution: "group", units: 1, extra: 0, ordered: 0, notes: "" };
+const fullName = (g: Guest) => [g.first_name, g.last_name].join(" ");
+const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+export default function GiftsPage() {
+  const { wedding } = useWedding();
+  const [guests, setGuests] = useState<Guest[]>([]);
+  const [invitations, setInvitations] = useState<GuestInvitation[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [includeDeclined, setIncludeDeclined] = useState(true);
+  const [query, setQuery] = useState("");
+  const [groupFilter, setGroupFilter] = useState("all");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [target, setTarget] = useState("");
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [groupEditing, setGroupEditing] = useState<string | null>(null);
+  const [groupName, setGroupName] = useState("");
+  const [itemOpen, setItemOpen] = useState(false);
+  const [itemEditing, setItemEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState(blankItem);
+  const [formError, setFormError] = useState("");
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const db = createClient();
+      const [g, i, gr, m, it] = await Promise.all([
+        db.from("guests").select("*").eq("wedding_id", wedding.id).order("last_name").order("first_name"),
+        db.from("guest_invitations").select("*").eq("wedding_id", wedding.id).eq("event_type", "party").eq("invited", true),
+        db.from("gift_groups").select("id,name").eq("wedding_id", wedding.id).order("name"),
+        db.from("gift_group_members").select("guest_id,group_id").eq("wedding_id", wedding.id),
+        db.from("gift_items").select("*").eq("wedding_id", wedding.id).order("name"),
+      ]);
+      if ([g,i,gr,m,it].some(r => r.error)) throw new Error("load");
+      setGuests((g.data || []) as Guest[]); setInvitations((i.data || []) as GuestInvitation[]);
+      setGroups((gr.data || []) as Group[]); setMembers((m.data || []) as Member[]); setItems((it.data || []) as Item[]);
+    } catch { setError("No pudimos cargar los detalles. Reintentá."); }
+    finally { setLoading(false); }
+  }, [wedding.id]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  const invitationMap = useMemo(() => new Map(invitations.map(i => [i.guest_id, i])), [invitations]);
+  const party = useMemo(() => guests.filter(g => invitationMap.has(g.id)), [guests, invitationMap]);
+  const active = party.filter(g => includeDeclined || invitationMap.get(g.id)?.rsvp !== "declined");
+  const memberMap = useMemo(() => new Map(members.map(m => [m.guest_id, m.group_id])), [members]);
+  const groupMap = useMemo(() => new Map(groups.map(g => [g.id,g.name])), [groups]);
+  const ungrouped = active.filter(g => !memberMap.has(g.id));
+  const activeGroups = new Set(active.map(g => memberMap.get(g.id)).filter(Boolean)).size;
+  const deliveryCount = activeGroups + ungrouped.length;
+  const visible = party.filter(g => normalize(fullName(g) + " " + (groupMap.get(memberMap.get(g.id) || "") || "")).includes(normalize(query)) &&
+    (groupFilter === "all" || (groupFilter === "none" ? !memberMap.has(g.id) : memberMap.get(g.id) === groupFilter)));
+  const busy = saving || loading || !!error;
+  const needed = (item: Item) => (item.distribution === "group" ? deliveryCount : active.length) * item.units + item.extra;
+
+  function editGroup(group?: Group) {
+    setGroupEditing(group?.id || null); setGroupName(group?.name || ""); setFormError(""); setGroupOpen(true);
+  }
+  function editItem(item?: Item) {
+    setItemEditing(item?.id || null); setDraft(item ? { name: item.name, kind: item.kind, distribution: item.distribution, units: item.units, extra: item.extra, ordered: item.ordered, notes: item.notes } : {...blankItem});
+    setFormError(""); setItemOpen(true);
+  }
+  async function saveGroup(e: React.FormEvent) {
+    e.preventDefault(); if (busy || !groupName.trim()) return;
+    setSaving(true); setFormError("");
+    try {
+      const db = createClient();
+      const values = { wedding_id: wedding.id, name: groupName.trim() };
+      const result = groupEditing ? await db.from("gift_groups").update(values).eq("wedding_id", wedding.id).eq("id",groupEditing).select("id").single() : await db.from("gift_groups").insert(values).select("id").single();
+      if (result.error || !result.data) throw new Error("group");
+      setTarget(result.data.id); setGroupOpen(false); setNotice("Grupo guardado. Seleccioná a sus integrantes y asignales el grupo."); await load();
+    } catch { setFormError("No se pudo guardar el grupo."); }
+    finally { setSaving(false); }
+  }
+  async function saveItem(e: React.FormEvent) {
+    e.preventDefault(); if (busy || !draft.name.trim()) return;
+    if (![draft.units,draft.extra,draft.ordered].every(Number.isInteger) || draft.units < 1 || draft.units > 10000 || draft.extra < 0 || draft.extra > 100000 || draft.ordered < 0 || draft.ordered > 100000) {setFormError("Revisá las cantidades ingresadas."); return;}
+    setSaving(true); setFormError("");
+    try {
+      const db = createClient(); const values = {...draft, name:draft.name.trim(), wedding_id:wedding.id};
+      const r = itemEditing ? await db.from("gift_items").update(values).eq("wedding_id",wedding.id).eq("id",itemEditing).select("id").single() : await db.from("gift_items").insert(values).select("id").single();
+      if (r.error || !r.data) throw new Error("item");
+      setItemOpen(false); setNotice("Detalle guardado."); await load();
+    } catch {setFormError("No se pudo guardar el detalle.");}
+    finally {setSaving(false);}
+  }
+  async function assign(remove = false) {
+    if (busy || !selected.length || (!remove && !groupMap.has(target))) return;
+    const ids = party.filter(g => selected.includes(g.id)).map(g => g.id);
+    if (!ids.length) return;
+    setSaving(true); setNotice("");
+    try {
+      const db = createClient();
+      const r = remove ? await db.from("gift_group_members").delete().eq("wedding_id",wedding.id).in("guest_id",ids) : await db.from("gift_group_members").upsert(ids.map(id=>({guest_id:id,wedding_id:wedding.id,group_id:target})),{onConflict:"guest_id"}).select("guest_id");
+      if (r.error || (!remove && r.data?.length !== ids.length)) throw new Error("assign");
+      setSelected([]); setNotice(remove ? "Integrantes desvinculados del grupo." : "Integrantes asignados al grupo."); await load();
+    } catch {setNotice("No pudimos actualizar los grupos. Revisá e intentá nuevamente."); await load();}
+    finally {setSaving(false);}
+  }
+  async function removeRecord(table:"gift_groups"|"gift_items",id:string,name:string) {
+    if (busy || !confirm(`¿Eliminar "${name}"? ${table==="gift_groups"?"Sus integrantes quedarán sin agrupar. No se eliminarán invitados.":""}`)) return;
+    setSaving(true);
+    try {
+      const r=await createClient().from(table).delete().eq("wedding_id",wedding.id).eq("id",id).select("id").single();
+      if(r.error) throw new Error("delete");
+      if(table==="gift_groups"){if(target===id)setTarget("");if(groupFilter===id)setGroupFilter("all");}
+      setNotice("Eliminado correctamente."); await load();
+    } catch {setNotice("No se pudo eliminar. Reintentá.");}
+    finally{setSaving(false);}
+  }
+  return <div className="min-w-0 space-y-5">
+    <PageHeader eyebrow="Pequeños recuerdos de un gran día" title="Souvenirs y regalos" description="Organizá los detalles de la Fiesta y calculá las unidades por familia, pareja o persona." actions={<Button disabled={busy} onClick={()=>editItem()}><Plus size={16}/> Nuevo detalle</Button>}/>
+    <Card className="bg-[var(--ink)] p-5 text-white"><div className="flex items-center gap-3"><Gift size={26}/><div><p className="text-xs text-white/70">Planificación de entregas</p><h2 className="font-serif text-2xl">Un recuerdo para cada historia</h2></div></div><label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={includeDeclined} onChange={e=>setIncludeDeclined(e.target.checked)}/> Contar también a quienes no asistirán</label><p className="mt-2 text-xs text-white/70">Por defecto se cuentan todos los invitados a la Fiesta. Los invitados sin grupo cuentan como una entrega individual provisional.</p></Card>
+    {loading ? <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="animate-spin" size={16}/> Actualizando…</p> : null}
+    {error ? <Card className="p-4"><p role="alert">{error}</p><Button onClick={()=>void load()}>Reintentar</Button></Card> : null}
+    {notice ? <p role="status" className="rounded-xl bg-[var(--moss-soft)] p-3 text-sm">{notice}</p> : null}
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[{label:"Invitados contabilizados",value:active.length},{label:"Grupos con invitados",value:activeGroups},{label:"Sin agrupar",value:ungrouped.length},{label:"Entregas por grupo",value:deliveryCount}].map(s=><Card key={s.label} className="p-4"><p className="text-xs text-[var(--muted)]">{s.label}</p><p className="mt-2 text-2xl font-semibold">{loading||error?"—":s.value}</p></Card>)}</div>
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-serif text-2xl"><Package size={20}/> Detalles a preparar</h2><Button variant="secondary" disabled={busy} onClick={()=>editItem()}><Plus size={16}/> Agregar</Button></div>
+      {!items.length && !loading && !error ? <Card className="p-5 text-sm text-[var(--muted)]">Agregá un souvenir, carta o regalo y elegí si se entrega por grupo o por persona.</Card>:null}
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{items.map(item=><Card key={item.id} className="space-y-3 p-4"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="text-xs text-[var(--muted)]">{item.kind}</p><h3 className="break-words font-serif text-xl">{item.name}</h3></div><div className="flex gap-1"><Button variant="ghost" size="sm" disabled={busy} aria-label={"Editar "+item.name} onClick={()=>editItem(item)}><Pencil size={15}/></Button><Button variant="ghost" size="sm" disabled={busy} aria-label={"Eliminar "+item.name} onClick={()=>void removeRecord("gift_items",item.id,item.name)}><Trash2 size={15}/></Button></div></div><p className="text-sm">{item.units} por {item.distribution==="group"?"grupo":"persona"} · {item.extra} extra</p><div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--cream)] p-3 text-center">{[{label:"Necesarios",value:needed(item)},{label:"Encargados",value:item.ordered},{label:"Por encargar",value:Math.max(0,needed(item)-item.ordered)}].map(x=><div key={x.label}><p className="text-xs text-[var(--muted)]">{x.label}</p><p className="font-semibold text-xl">{loading||error?"—":x.value}</p></div>)}</div>{item.notes?<p className="whitespace-pre-wrap break-words text-sm text-[var(--muted)]">{item.notes}</p>:null}</Card>)}</div>
+    </section>
+    <section className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-serif text-2xl"><Users size={20}/> Grupos de entrega</h2><Button variant="secondary" disabled={busy} onClick={()=>editGroup()}><Plus size={16}/> Nuevo grupo</Button></div><p className="text-sm text-[var(--muted)]">Estos grupos no modifican las categorías de Invitados. Una persona puede pertenecer a un solo grupo de entrega.</p>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{groups.map(group=>{const people=party.filter(g=>memberMap.get(g.id)===group.id);return <Card key={group.id} className="p-4"><div className="flex justify-between gap-2"><div><h3 className="break-words font-serif text-lg">{group.name}</h3><p className="text-xs text-[var(--muted)]">{people.length} invitados a la Fiesta</p></div><div className="flex gap-1"><Button size="sm" variant="ghost" disabled={busy} aria-label={"Editar "+group.name} onClick={()=>editGroup(group)}><Pencil size={15}/></Button><Button size="sm" variant="ghost" disabled={busy} aria-label={"Eliminar "+group.name} onClick={()=>void removeRecord("gift_groups",group.id,group.name)}><Trash2 size={15}/></Button></div></div><div className="mt-3 space-y-1 text-sm">{people.length?people.map(g=><p key={g.id}>{fullName(g)} {invitationMap.get(g.id)?.rsvp==="declined"?<span className="text-[var(--muted)]">(No asiste)</span>:null}</p>):<p className="text-[var(--muted)]">Sin integrantes invitados actualmente.</p>}</div><Button size="sm" variant="ghost" className="mt-2" onClick={()=>{setGroupFilter(group.id);setTarget(group.id);}}>Ver integrantes</Button></Card>})}</div>
+      <Card className="space-y-3 p-4"><h3 className="font-semibold">Asignar invitados a grupos</h3><div className="grid gap-2 sm:grid-cols-2"><div className="relative"><Search size={16} className="absolute left-3 top-3"/><Input className="w-full pl-9" placeholder="Buscar por nombre o grupo" value={query} onChange={e=>setQuery(e.target.value)}/></div><Select aria-label="Filtrar invitados por grupo" className="w-full" value={groupFilter} onChange={e=>setGroupFilter(e.target.value)}><option value="all">Todos los invitados a Fiesta</option><option value="none">Sin agrupar</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select></div>
+      <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{selected.length} seleccionados</span><Button variant="ghost" size="sm" disabled={busy||!visible.length} onClick={()=>setSelected(old=>[...new Set([...old,...visible.map(g=>g.id)])])}>Seleccionar visibles</Button><Button variant="ghost" size="sm" disabled={busy||!selected.length} onClick={()=>setSelected([])}>Limpiar selección</Button></div>
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"><Select aria-label="Grupo de destino" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Elegir grupo</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select><Button disabled={busy||!selected.length||!target} onClick={()=>void assign()}>Asignar al grupo</Button><Button variant="secondary" disabled={busy||!selected.length} onClick={()=>void assign(true)}>Quitar del grupo</Button></div>
+      <div className="max-h-96 divide-y divide-[var(--line)] overflow-y-auto rounded-xl border border-[var(--line)]">{visible.map(g=><label key={g.id} className="flex cursor-pointer items-center gap-3 px-3 py-3"><input type="checkbox" className="h-5 w-5 shrink-0 accent-[var(--moss)]" disabled={busy} checked={selected.includes(g.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,g.id]:old.filter(id=>id!==g.id))}/><div className="min-w-0"><p className="break-words text-sm font-medium">{fullName(g)}</p><p className="text-xs text-[var(--muted)]">{groupMap.get(memberMap.get(g.id)||"")||"Sin agrupar"}{invitationMap.get(g.id)?.rsvp==="declined"?" · No asiste":""}</p></div></label>)}{!visible.length?<p className="p-4 text-sm text-[var(--muted)]">No hay invitados con este filtro.</p>:null}</div>
+      <Link href="/invitados" className="text-sm text-[var(--moss)] underline">Ir a la lista general de invitados</Link></Card>
+    </section>
+    <Modal open={groupOpen} onClose={()=>{if(!saving)setGroupOpen(false);}} title={groupEditing?"Editar grupo":"Nuevo grupo de entrega"} size="sm"><form className="space-y-4" onSubmit={saveGroup}>{formError?<p role="alert" className="text-sm text-red-600">{formError}</p>:null}<Field label="Nombre del grupo"><Input required maxLength={120} value={groupName} onChange={e=>setGroupName(e.target.value)} placeholder="Ej. Familia Pérez"/></Field><Button type="submit" disabled={busy||!groupName.trim()} className="w-full">Guardar grupo</Button></form></Modal>
+    <Modal open={itemOpen} onClose={()=>{if(!saving)setItemOpen(false);}} title={itemEditing?"Editar detalle":"Nuevo detalle"} size="sm"><form className="space-y-4" onSubmit={saveItem}>{formError?<p role="alert" className="text-sm text-red-600">{formError}</p>:null}<Field label="Nombre"><Input required maxLength={120} value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))}/></Field><Field label="Tipo"><Select value={draft.kind} onChange={e=>setDraft(d=>({...d,kind:e.target.value}))}>{["Souvenir","Carta","Detalle","Regalo","Otro"].map(k=><option key={k}>{k}</option>)}</Select></Field><Field label="Entrega"><Select value={draft.distribution} onChange={e=>setDraft(d=>({...d,distribution:e.target.value as Item["distribution"]}))}><option value="group">Por grupo / familia</option><option value="person">Por persona</option></Select></Field><div className="grid grid-cols-2 gap-2"><Field label="Unidades por entrega"><Input required type="number" min={1} max={10000} value={draft.units} onChange={e=>setDraft(d=>({...d,units:Number(e.target.value)}))}/></Field><Field label="Unidades extra"><Input required type="number" min={0} max={100000} value={draft.extra} onChange={e=>setDraft(d=>({...d,extra:Number(e.target.value)}))}/></Field></div><Field label="Unidades ya encargadas"><Input required type="number" min={0} max={100000} value={draft.ordered} onChange={e=>setDraft(d=>({...d,ordered:Number(e.target.value)}))}/></Field><Field label="Notas"><Textarea value={draft.notes} onChange={e=>setDraft(d=>({...d,notes:e.target.value}))}/></Field><Button type="submit" disabled={busy||!draft.name.trim()} className="w-full">Guardar detalle</Button></form></Modal>
+  </div>;
+}
