@@ -14,6 +14,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { createClient } from "@/lib/supabase/client";
 import type { Guest, GuestGroup, GuestInvitation, SeatingTable, TableAssignment } from "@/lib/types";
 
+type TableCaptain = { table_id: string; guest_id: string };
+
 const blankTable = { name: "", capacity: "10", shape: "round", notes: "" };
 const normalize = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
@@ -21,6 +23,7 @@ export default function TablesPage() {
   const { wedding } = useWedding();
   const [tables, setTables] = useState<SeatingTable[]>([]);
   const [assignments, setAssignments] = useState<TableAssignment[]>([]);
+  const [captains, setCaptains] = useState<TableCaptain[]>([]);
   const [guests, setGuests] = useState<Guest[]>([]);
   const [groups, setGroups] = useState<GuestGroup[]>([]);
   const [invitations, setInvitations] = useState<GuestInvitation[]>([]);
@@ -50,9 +53,10 @@ export default function TablesPage() {
         supabase.from("guests").select("*").eq("wedding_id", wedding.id).order("last_name").order("first_name"),
         supabase.from("guest_invitations").select("*").eq("wedding_id", wedding.id).eq("event_type", "party"),
         supabase.from("guest_groups").select("*").eq("wedding_id", wedding.id).order("name"),
+        supabase.from("table_captains").select("table_id,guest_id").eq("wedding_id", wedding.id),
       ]);
       if (results.some((result) => result.error)) throw new Error("load");
-      setTables((results[0].data || []) as SeatingTable[]); setAssignments((results[1].data || []) as TableAssignment[]); setGuests((results[2].data || []) as Guest[]); setInvitations((results[3].data || []) as GuestInvitation[]); setGroups((results[4].data || []) as GuestGroup[]); setError("");
+      setTables((results[0].data || []) as SeatingTable[]); setAssignments((results[1].data || []) as TableAssignment[]); setGuests((results[2].data || []) as Guest[]); setInvitations((results[3].data || []) as GuestInvitation[]); setGroups((results[4].data || []) as GuestGroup[]); setCaptains((results[5].data || []) as TableCaptain[]); setError("");
     } catch { setError("No pudimos actualizar las mesas. Intentá nuevamente."); }
     finally { setLoading(false); }
   }, [wedding.id]);
@@ -62,6 +66,7 @@ export default function TablesPage() {
   const tableById = useMemo(() => new Map(tables.map((table) => [table.id, table])), [tables]);
   const groupById = useMemo(() => new Map(groups.map((group) => [group.id, group.name])), [groups]);
   const invitationByGuest = useMemo(() => new Map(invitations.map((invitation) => [invitation.guest_id, invitation])), [invitations]);
+  const captainByTable = useMemo(() => new Map(captains.map(captain => [captain.table_id, captain.guest_id])), [captains]);
   const assignmentByGuest = useMemo(() => new Map(assignments.map((assignment) => [assignment.guest_id, assignment])), [assignments]);
   const partyGuests = guests.filter((guest) => { const invitation = invitationByGuest.get(guest.id); return invitation?.invited && invitation.rsvp !== "declined"; });
   const unassigned = partyGuests.filter((guest) => !assignmentByGuest.has(guest.id));
@@ -172,8 +177,8 @@ export default function TablesPage() {
           const tableAssignments = assignments.filter((assignment) => assignment.table_id === table.id);
           const full = tableAssignments.length >= table.capacity;
           return <Card key={table.id} className="min-w-0 overflow-hidden"><div className="border-b border-[var(--line)] bg-[var(--cream-2)] p-4"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><h2 className="break-words font-serif text-2xl">{table.name}</h2><p className="mt-1 text-xs text-[var(--muted)]">{table.shape === "round" ? "Redonda" : table.shape === "rectangular" ? "Rectangular" : "Otra forma"}</p></div><Button className="min-h-11 shrink-0" variant="ghost" size="sm" disabled={saving} onClick={() => openEdit(table)} aria-label={`Editar ${table.name}`}><Pencil size={15} /></Button></div><div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold">{tableAssignments.length} / {table.capacity} lugares</span><StatusBadge tone={full ? "burgundy" : "moss"}>{tableAssignments.length > table.capacity ? "Revisar capacidad" : full ? "Completa" : `${table.capacity - tableAssignments.length} libres`}</StatusBadge></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white"><div className={`h-full rounded-full ${full ? "bg-[var(--burgundy)]" : "bg-[var(--moss)]"}`} style={{ width: `${Math.min(100, tableAssignments.length / table.capacity * 100)}%` }} /></div>{table.notes ? <p className="mt-3 whitespace-pre-line break-words text-xs leading-5 text-[var(--muted)]">{table.notes}</p> : null}</div>
-            <ul className="space-y-2 p-3">{tableAssignments.map((assignment) => { const guest = guestById.get(assignment.guest_id); const invitation = invitationByGuest.get(assignment.guest_id); const invalid = !invitation?.invited || invitation.rsvp === "declined";
-              return <li key={assignment.id} className={`min-w-0 rounded-xl border p-3 ${invalid ? "border-[var(--burgundy)]/25 bg-[var(--burgundy-soft)]/40" : "border-[var(--line)] bg-[var(--cream)]"}`}><div className="flex flex-wrap items-center gap-2"><p className="min-w-0 max-w-full break-words text-sm font-medium">{guest ? name(guest) : "Invitado sin datos"}</p>{guest?.is_child ? <Baby size={14} className="text-[var(--moss)]" /> : null}</div>{guest?.group_id ? <p className="mt-1 break-words text-xs text-[var(--muted)]">{groupById.get(guest.group_id)}</p> : null}<div className="mt-2"><StatusBadge tone={invalid ? "danger" : invitation?.rsvp === "confirmed" ? "success" : "warning"}>{invalid ? "Revisar asistencia" : invitation?.rsvp === "confirmed" ? "Confirmado" : "Por confirmar"}</StatusBadge></div>{guest?.dietary_notes ? <p className="mt-2 break-words text-xs text-[var(--burgundy)]">Alimentación: {guest.dietary_notes}</p> : null}<div className="mt-2 flex flex-wrap gap-1"><Button className="min-h-11" variant="ghost" size="sm" disabled={saving || invalid} onClick={() => openPlacement("", assignment.guest_id)}><ArrowRightLeft size={14} />Mover</Button><Button className="min-h-11" variant="ghost" size="sm" disabled={saving} onClick={() => void unassign(assignment)}><Trash2 size={14} />Quitar</Button></div></li>;
+            <ul className="space-y-2 p-3">{tableAssignments.map((assignment) => { const guest = guestById.get(assignment.guest_id); const invitation = invitationByGuest.get(assignment.guest_id); const invalid = !invitation?.invited || invitation.rsvp === "declined"; const isCaptain = captainByTable.get(table.id) === assignment.guest_id;
+              return <li key={assignment.id} className={`min-w-0 rounded-xl border p-3 ${invalid ? "border-[var(--burgundy)]/25 bg-[var(--burgundy-soft)]/40" : isCaptain ? "border-amber-300 bg-amber-50" : "border-[var(--line)] bg-[var(--cream)]"}`}><div className="flex flex-wrap items-center gap-2"><p className="min-w-0 max-w-full break-words text-sm font-medium">{guest ? name(guest) : "Invitado sin datos"}</p>{isCaptain ? <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900"><Crown size={14} aria-hidden="true"/> {invalid ? "Capitán · revisar" : "Capitán"}</span> : null}{guest?.is_child ? <Baby size={14} className="text-[var(--moss)]" /> : null}</div>{guest?.group_id ? <p className="mt-1 break-words text-xs text-[var(--muted)]">{groupById.get(guest.group_id)}</p> : null}<div className="mt-2"><StatusBadge tone={invalid ? "danger" : invitation?.rsvp === "confirmed" ? "success" : "warning"}>{invalid ? "Revisar asistencia" : invitation?.rsvp === "confirmed" ? "Confirmado" : "Por confirmar"}</StatusBadge></div>{guest?.dietary_notes ? <p className="mt-2 break-words text-xs text-[var(--burgundy)]">Alimentación: {guest.dietary_notes}</p> : null}<div className="mt-2 flex flex-wrap gap-1"><Button className="min-h-11" variant="ghost" size="sm" disabled={saving || invalid} onClick={() => openPlacement("", assignment.guest_id)}><ArrowRightLeft size={14} />Mover</Button><Button className="min-h-11" variant="ghost" size="sm" disabled={saving} onClick={() => void unassign(assignment)}><Trash2 size={14} />Quitar</Button></div></li>;
             })}{!tableAssignments.length ? <li className="py-6 text-center"><Armchair size={26} className="mx-auto text-[var(--moss)]" /><p className="mt-2 font-serif text-xl">Una mesa por compartir</p><p className="mt-1 text-xs text-[var(--muted)]">Todavía no tiene invitados.</p></li> : null}</ul><div className="border-t border-[var(--line)] p-3"><Button className="min-h-11 w-full" variant="secondary" disabled={saving || full || !unassigned.length} onClick={() => openPlacement(table.id)}><UserPlus size={15} />{full ? "Mesa completa" : "Asignar invitado"}</Button></div>
           </Card>;
         })}</div> : <EmptyState icon={TableProperties} title={tables.length ? "Sin mesas con este filtro" : "Armemos nuestras mesas"} description={tables.length ? "Probá otra búsqueda o elegí todas las mesas." : "Creá la primera mesa con la capacidad que tendrá en el salón."} action={<Button disabled={saving} onClick={openNew}><Plus size={16} /> Nueva mesa</Button>} />}
