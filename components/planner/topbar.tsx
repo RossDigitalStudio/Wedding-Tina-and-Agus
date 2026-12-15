@@ -45,6 +45,7 @@ export function Topbar() {
       {open ? (
         <div className="absolute right-4 top-16 z-40 w-56 rounded-2xl border border-[var(--line)] bg-white p-2 shadow-xl lg:hidden">
           {[
+            ["/invitacion", "Invitación"],
             ["/mesas", "Mesas"],
             ["/souvenirs", "Souvenirs y regalos"],
             ["/presupuesto", "Presupuesto"],
