@@ -37,6 +37,7 @@ export default function GiftsPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [target, setTarget] = useState("");
   const [groupOpen, setGroupOpen] = useState(false);
+  const [groupingIds, setGroupingIds] = useState<string[]>([]);
   const [groupEditing, setGroupEditing] = useState<string | null>(null);
   const [groupName, setGroupName] = useState("");
   const [itemOpen, setItemOpen] = useState(false);
@@ -75,7 +76,18 @@ export default function GiftsPage() {
   const needed = (item: Item) => (item.distribution === "group" ? deliveryCount : active.length) * item.units + item.extra;
 
   function editGroup(group?: Group) {
-    setGroupEditing(group?.id || null); setGroupName(group?.name || ""); setFormError(""); setGroupOpen(true);
+    setGroupingIds([]); setGroupEditing(group?.id || null); setGroupName(group?.name || ""); setFormError(""); setGroupOpen(true);
+  }
+  function groupSelected() {
+    if (busy || !selected.length) return;
+    const people = selected.map(id => party.find(g => g.id === id)).filter((g): g is Guest => !!g);
+    if (!people.length) return;
+    if (people.some(g => memberMap.has(g.id)) && !confirm("Algunos invitados ya pertenecen a un grupo. ¿Moverlos al nuevo grupo?")) return;
+    const names = people.map(g => g.first_name.trim()).filter(Boolean);
+    const suggested = names.length > 1 ? names.slice(0,-1).join(", ") + " y " + names[names.length-1] : names[0] || "Nuevo grupo";
+    setGroupingIds(people.map(g=>g.id)); setGroupEditing(null);
+    setGroupName(suggested.length > 120 ? suggested.slice(0,119).trimEnd()+"…" : suggested);
+    setFormError(""); setGroupOpen(true);
   }
   function editItem(item?: Item) {
     setItemEditing(item?.id || null); setDraft(item ? { name: item.name, kind: item.kind, distribution: item.distribution, units: item.units, extra: item.extra, ordered: item.ordered, notes: item.notes } : {...blankItem});
@@ -86,10 +98,16 @@ export default function GiftsPage() {
     setSaving(true); setFormError("");
     try {
       const db = createClient();
+      if (groupingIds.length && !groupEditing) {
+        const r = await db.rpc("create_gift_delivery_group", { p_wedding_id: wedding.id, p_name: groupName.trim(), p_guest_ids: groupingIds });
+        if (r.error || !r.data) throw new Error("grouping");
+        setGroupingIds([]); setSelected([]); setTarget(""); setGroupOpen(false);
+        setNotice("Grupo creado con sus integrantes."); await load(); return;
+      }
       const values = { wedding_id: wedding.id, name: groupName.trim() };
       const result = groupEditing ? await db.from("gift_groups").update(values).eq("wedding_id", wedding.id).eq("id",groupEditing).select("id").single() : await db.from("gift_groups").insert(values).select("id").single();
       if (result.error || !result.data) throw new Error("group");
-      setTarget(result.data.id); setGroupOpen(false); setNotice("Grupo guardado. Seleccioná a sus integrantes y asignales el grupo."); await load();
+      setTarget(result.data.id); setGroupOpen(false); setNotice(groupEditing ? "Nombre del grupo actualizado." : "Grupo guardado. Podés agregar integrantes desde la selección."); await load();
     } catch { setFormError("No se pudo guardar el grupo."); }
     finally { setSaving(false); }
   }
@@ -143,9 +161,10 @@ export default function GiftsPage() {
     </section>
     <section className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-serif text-2xl"><Users size={20}/> Grupos de entrega</h2><Button variant="secondary" disabled={busy} onClick={()=>editGroup()}><Plus size={16}/> Nuevo grupo</Button></div><p className="text-sm text-[var(--muted)]">Estos grupos no modifican las categorías de Invitados. Una persona puede pertenecer a un solo grupo de entrega.</p>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{groups.map(group=>{const people=party.filter(g=>memberMap.get(g.id)===group.id);return <Card key={group.id} className="p-4"><div className="flex justify-between gap-2"><div><h3 className="break-words font-serif text-lg">{group.name}</h3><p className="text-xs text-[var(--muted)]">{people.length} invitados a la Fiesta</p></div><div className="flex gap-1"><Button size="sm" variant="ghost" disabled={busy} aria-label={"Editar "+group.name} onClick={()=>editGroup(group)}><Pencil size={15}/></Button><Button size="sm" variant="ghost" disabled={busy} aria-label={"Eliminar "+group.name} onClick={()=>void removeRecord("gift_groups",group.id,group.name)}><Trash2 size={15}/></Button></div></div><div className="mt-3 space-y-1 text-sm">{people.length?people.map(g=><p key={g.id}>{fullName(g)} {invitationMap.get(g.id)?.rsvp==="declined"?<span className="text-[var(--muted)]">(No asiste)</span>:null}</p>):<p className="text-[var(--muted)]">Sin integrantes invitados actualmente.</p>}</div><Button size="sm" variant="ghost" className="mt-2" onClick={()=>{setGroupFilter(group.id);setTarget(group.id);}}>Ver integrantes</Button></Card>})}</div>
-      <Card className="space-y-3 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">Asignar invitados a grupos</h3><div role="group" aria-label="Vista de invitados" className="flex gap-1 rounded-xl bg-[var(--cream)] p-1"><Button size="sm" variant={guestView==="list"?"secondary":"ghost"} aria-pressed={guestView==="list"} onClick={()=>setGuestView("list")}><List size={16}/> Lista</Button><Button size="sm" variant={guestView==="grid"?"secondary":"ghost"} aria-pressed={guestView==="grid"} onClick={()=>setGuestView("grid")}><LayoutGrid size={16}/> Cuadrícula</Button></div></div><div className="grid gap-2 sm:grid-cols-2"><div className="relative"><Search size={16} className="absolute left-3 top-3"/><Input className="w-full pl-9" placeholder="Buscar por nombre o grupo" value={query} onChange={e=>setQuery(e.target.value)}/></div><Select aria-label="Filtrar invitados por grupo" className="w-full" value={groupFilter} onChange={e=>setGroupFilter(e.target.value)}><option value="all">Todos los invitados a Fiesta</option><option value="none">Sin agrupar</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select></div>
+      <Card className="space-y-3 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">Agrupar invitados</h3><div role="group" aria-label="Vista de invitados" className="flex gap-1 rounded-xl bg-[var(--cream)] p-1"><Button size="sm" variant={guestView==="list"?"secondary":"ghost"} aria-pressed={guestView==="list"} onClick={()=>setGuestView("list")}><List size={16}/> Lista</Button><Button size="sm" variant={guestView==="grid"?"secondary":"ghost"} aria-pressed={guestView==="grid"} onClick={()=>setGuestView("grid")}><LayoutGrid size={16}/> Cuadrícula</Button></div></div><div className="grid gap-2 sm:grid-cols-2"><div className="relative"><Search size={16} className="absolute left-3 top-3"/><Input className="w-full pl-9" placeholder="Buscar por nombre o grupo" value={query} onChange={e=>setQuery(e.target.value)}/></div><Select aria-label="Filtrar invitados por grupo" className="w-full" value={groupFilter} onChange={e=>setGroupFilter(e.target.value)}><option value="all">Todos los invitados a Fiesta</option><option value="none">Sin agrupar</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select></div>
       <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{selected.length} seleccionados</span><Button variant="ghost" size="sm" disabled={busy||!visible.length} onClick={()=>setSelected(old=>[...new Set([...old,...visible.map(g=>g.id)])])}>Seleccionar visibles</Button><Button variant="ghost" size="sm" disabled={busy||!selected.length} onClick={()=>setSelected([])}>Limpiar selección</Button></div>
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"><Select aria-label="Grupo de destino" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Elegir grupo</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select><Button disabled={busy||!selected.length||!target} onClick={()=>void assign()}>Asignar al grupo</Button><Button variant="secondary" disabled={busy||!selected.length} onClick={()=>void assign(true)}>Quitar del grupo</Button></div>
+      <div className="flex flex-wrap gap-2"><Button disabled={busy||!selected.length} onClick={groupSelected}><Users size={16}/> Agrupar</Button><Button variant="secondary" disabled={busy||!selected.length} onClick={()=>void assign(true)}>Quitar del grupo</Button></div>
+      {groups.length>0?<details className="rounded-xl border border-[var(--line)] p-3"><summary className="cursor-pointer text-sm font-medium">Agregar a un grupo existente</summary><div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"><Select aria-label="Grupo de destino" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Elegir grupo</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select><Button variant="secondary" disabled={busy||!selected.length||!target} onClick={()=>void assign()}>Agregar al grupo</Button></div></details>:null}
       <div className={guestView==="grid"?"grid max-h-[36rem] grid-cols-2 items-stretch gap-2 overflow-y-auto p-1 sm:grid-cols-3 xl:grid-cols-4":"max-h-96 divide-y divide-[var(--line)] overflow-y-auto rounded-xl border border-[var(--line)]"}>
         {visible.map(g=>{
           const checked=selected.includes(g.id);
@@ -163,7 +182,7 @@ export default function GiftsPage() {
       </div>
       <Link href="/invitados" className="text-sm text-[var(--moss)] underline">Ir a la lista general de invitados</Link></Card>
     </section>
-    <Modal open={groupOpen} onClose={()=>{if(!saving)setGroupOpen(false);}} title={groupEditing?"Editar grupo":"Nuevo grupo de entrega"} size="sm"><form className="space-y-4" onSubmit={saveGroup}>{formError?<p role="alert" className="text-sm text-red-600">{formError}</p>:null}<Field label="Nombre del grupo"><Input required maxLength={120} value={groupName} onChange={e=>setGroupName(e.target.value)} placeholder="Ej. Familia Pérez"/></Field><Button type="submit" disabled={busy||!groupName.trim()} className="w-full">Guardar grupo</Button></form></Modal>
+    <Modal open={groupOpen} onClose={()=>{if(!saving)setGroupOpen(false);}} title={groupEditing?"Editar nombre del grupo":groupingIds.length?"Agrupar invitados":"Nuevo grupo de entrega"} size="sm"><form className="space-y-4" onSubmit={saveGroup}>{formError?<p role="alert" className="text-sm text-red-600">{formError}</p>:null}{groupingIds.length?<p className="text-sm text-[var(--muted)]">{groupingIds.length} integrantes · Podés cambiar el nombre sugerido ahora o más adelante.</p>:null}<Field label="Nombre del grupo"><Input required maxLength={120} value={groupName} onChange={e=>setGroupName(e.target.value)} placeholder="Ej. Familia Pérez"/></Field><Button type="submit" disabled={busy||!groupName.trim()} className="w-full">{groupingIds.length?"Agrupar":"Guardar grupo"}</Button></form></Modal>
     <Modal open={itemOpen} onClose={()=>{if(!saving)setItemOpen(false);}} title={itemEditing?"Editar detalle":"Nuevo detalle"} size="sm"><form className="space-y-4" onSubmit={saveItem}>{formError?<p role="alert" className="text-sm text-red-600">{formError}</p>:null}<Field label="Nombre"><Input required maxLength={120} value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))}/></Field><Field label="Tipo"><Select value={draft.kind} onChange={e=>setDraft(d=>({...d,kind:e.target.value}))}>{["Souvenir","Carta","Detalle","Regalo","Otro"].map(k=><option key={k}>{k}</option>)}</Select></Field><Field label="Entrega"><Select value={draft.distribution} onChange={e=>setDraft(d=>({...d,distribution:e.target.value as Item["distribution"]}))}><option value="group">Por grupo / familia</option><option value="person">Por persona</option></Select></Field><div className="grid grid-cols-2 gap-2"><Field label="Unidades por entrega"><Input required type="number" min={1} max={10000} value={draft.units} onChange={e=>setDraft(d=>({...d,units:Number(e.target.value)}))}/></Field><Field label="Unidades extra"><Input required type="number" min={0} max={100000} value={draft.extra} onChange={e=>setDraft(d=>({...d,extra:Number(e.target.value)}))}/></Field></div><Field label="Unidades ya encargadas"><Input required type="number" min={0} max={100000} value={draft.ordered} onChange={e=>setDraft(d=>({...d,ordered:Number(e.target.value)}))}/></Field><Field label="Notas"><Textarea value={draft.notes} onChange={e=>setDraft(d=>({...d,notes:e.target.value}))}/></Field><Button type="submit" disabled={busy||!draft.name.trim()} className="w-full">Guardar detalle</Button></form></Modal>
   </div>;
 }
