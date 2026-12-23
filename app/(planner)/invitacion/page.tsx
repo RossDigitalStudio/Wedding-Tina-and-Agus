@@ -1,4 +1,5 @@
 import { ArrowUpRight, ExternalLink, Heart, MailOpen, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { PageHeader } from "@/components/planner/page-header";
 
 const invitationUrl = "https://agustina-y-agustin-2027.vercel.app";
@@ -11,6 +12,7 @@ export default function InvitationPage() {
         title="Nuestra invitación"
         description="Una pequeña vista de la invitación que recibirán nuestros invitados. Abrila para recorrer el mapa y ver todas sus animaciones."
       />
+      <Link href="/invitacion/respuestas" className="flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-white p-4 transition hover:bg-[var(--moss-soft)]"><span className="flex items-center gap-3"><MailOpen size={22} className="text-[var(--moss)]"/><span><span className="block font-semibold">Ver respuestas</span><span className="block text-xs text-[var(--muted)]">Confirmaciones, acompañantes y mensajes</span></span></span><ArrowUpRight size={19}/></Link>
       <section className="overflow-hidden rounded-3xl border border-[var(--line)] bg-white shadow-sm">
         <div className="grid lg:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)]">
           <div className="relative flex min-h-[380px] items-center justify-center overflow-hidden bg-[#e6d5ae] px-5 py-12 sm:min-h-[490px] sm:p-12">
