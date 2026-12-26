@@ -47,6 +47,7 @@ export function Topbar() {
           {[
             ["/invitacion", "Invitación"],
             ["/mesas", "Mesas"],
+            ["/equipo-boda", "Bridesmaids & Best Men"],
             ["/capitanes", "Capitanes de mesa"],
             ["/souvenirs", "Souvenirs y regalos"],
             ["/carioca", "Detalles de fiesta"],

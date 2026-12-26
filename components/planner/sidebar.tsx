@@ -32,6 +32,7 @@ const items = [
   { href: "/invitacion", label: "Invitación", icon: MailOpen },
   { href: "/album-admin", label: "Álbum", icon: Images },
   { href: "/mesas", label: "Mesas", icon: TableProperties },
+  { href: "/equipo-boda", label: "Bridesmaids & Best Men", icon: Users },
   { href: "/capitanes", label: "Capitanes de mesa", icon: Crown },
   { href: "/souvenirs", label: "Souvenirs y regalos", icon: Gift },
   { href: "/carioca", label: "Detalles de fiesta", icon: PartyPopper },
