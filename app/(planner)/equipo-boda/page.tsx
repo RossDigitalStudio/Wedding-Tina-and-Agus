@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, Users, Gift, Plus, Pencil, Trash2, Loader2, CheckCircle2, ClipboardList, Sparkles } from "lucide-react";
+import { Heart, Users, Gift, Plus, Pencil, Trash2, Loader2, CheckCircle2, ClipboardList, Sparkles, Star } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/planner/page-header";
 import { useWedding } from "@/components/planner/wedding-context";
@@ -13,7 +13,7 @@ import type { Guest } from "@/lib/types";
 
 type Role="bridesmaid"|"bestman";
 type Scope=Role|"individual"|"all";
-type Member={id:string;guest_id:string;role:Role;status:"pending"|"asked"|"confirmed"|"declined";notes:string};
+type Member={id:string;guest_id:string;role:Role;is_witness:boolean;status:"pending"|"asked"|"confirmed"|"declined";notes:string};
 type Detail={id:string;member_id:string|null;scope:Scope;kind:string;name:string;quantity:number;unit_price:number|null;status:"pending"|"in_progress"|"done";due_date:string|null;notes:string};
 const roles:Role[]=["bridesmaid","bestman"];
 const roleNames={bridesmaid:"Bridesmaids",bestman:"Best Men"};
@@ -22,7 +22,7 @@ const detailStatus={pending:"Pendiente",in_progress:"En preparación",done:"List
 const kinds=["Regalo","Tarea","Vestimenta","Accesorio","Otro"];
 const fullName=(g:Guest)=>[g.first_name,g.last_name].join(" ");
 const normalize=(v:string)=>v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
-const blankMember:Omit<Member,"id">={guest_id:"",role:"bridesmaid",status:"pending",notes:""};
+const blankMember:Omit<Member,"id">={guest_id:"",role:"bridesmaid",is_witness:false,status:"pending",notes:""};
 const blankDetail={member_id:"",scope:"all" as Scope,kind:"Regalo",name:"",quantity:"1",unit_price:"",status:"pending" as Detail["status"],due_date:"",notes:""};
 const gridClass="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3";
 function Note({value}:{value:string}){
@@ -69,6 +69,8 @@ export default function BridalPartyPage(){
   const memberMap=new Map(members.map(m=>[m.id,m]));
   const nameOf=(m:Member)=>guestMap.has(m.guest_id)?fullName(guestMap.get(m.guest_id)!):"Invitado no disponible";
   const active=members.filter(m=>m.status!=="declined");
+  const witnesses=members.filter(m=>m.is_witness).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),"es"));
+  const witnessCount=witnesses.length;
   const targetMembers=(scope:Scope,id:string|null)=>active.filter(m=>scope==="all"||scope==="individual"&&m.id===id||scope===m.role);
   const applies=(d:Detail,m:Member)=>d.scope==="all"||d.scope===m.role||d.scope==="individual"&&d.member_id===m.id;
   const units=(d:Detail)=>d.kind==="Tarea"?0:d.quantity*targetMembers(d.scope,d.member_id).length;
@@ -78,7 +80,7 @@ export default function BridalPartyPage(){
   const unpriced=details.filter(d=>d.kind!=="Tarea"&&d.unit_price===null).length;
   const detailLabel=(d:Detail)=>d.scope==="individual"?(memberMap.has(d.member_id||"")?nameOf(memberMap.get(d.member_id!)!):"Sin destinatario"):d.scope==="all"?"Ambos grupos":roleNames[d.scope];
   function openMember(role:Role,m?:Member){
-    setEditing(m?.id||null);setMemberDraft(m?{guest_id:m.guest_id,role:m.role,status:m.status,notes:m.notes}:{...blankMember,role});setQuery("");setFormError("");setEditor("member");
+    setEditing(m?.id||null);setMemberDraft(m?{guest_id:m.guest_id,role:m.role,is_witness:m.is_witness,status:m.status,notes:m.notes}:{...blankMember,role});setQuery("");setFormError("");setEditor("member");
   }
   function openDetail(scope:Scope="all",memberId="",d?:Detail){
     setEditing(d?.id||null);setDraft(d?{member_id:d.member_id||"",scope:d.scope,kind:d.kind,name:d.name,quantity:String(d.quantity),unit_price:d.unit_price===null?"":String(d.unit_price),status:d.status,due_date:d.due_date||"",notes:d.notes}:{...blankDetail,scope,member_id:memberId});setFormError("");setEditor("detail");
@@ -112,6 +114,18 @@ export default function BridalPartyPage(){
     try{const r=await createClient().from(table).delete().eq("id",id).eq("wedding_id",wedding.id).select("id").single();if(r.error)throw r.error;setNotice("Eliminado.");await load();}
     catch{setNotice("No pudimos eliminarlo. Reintentá.");}finally{setSaving(false);}
   }
+  async function toggleWitness(m:Member){
+    if(busy)return;
+    setSaving(true);setNotice("");
+    try{
+      const is_witness=!m.is_witness;
+      const r=await createClient().from("bridal_party_members").update({is_witness}).eq("wedding_id",wedding.id).eq("id",m.id).select("id,is_witness").single();
+      if(r.error||!r.data)throw new Error("witness");
+      setMembers(old=>old.map(x=>x.id===m.id?{...x,is_witness:r.data.is_witness}:x));
+      setNotice(is_witness?nameOf(m)+" marcado como testigo.":nameOf(m)+" ya no está marcado como testigo.");
+    }catch{setNotice("No pudimos actualizar el testigo. Reintentá.");}
+    finally{setSaving(false);}
+  }
   async function toggleDone(d:Detail){
     if(busy)return;setSaving(true);setNotice("");
     try{const status=d.status==="done"?"pending":"done";const r=await createClient().from("bridal_party_details").update({status}).eq("id",d.id).eq("wedding_id",wedding.id).select("id").single();if(r.error)throw r.error;setDetails(old=>old.map(x=>x.id===d.id?{...x,status}:x));}
@@ -126,9 +140,18 @@ export default function BridalPartyPage(){
     {error?<Card className="p-4"><p role="alert">{error}</p><Button onClick={()=>void load()}>Reintentar</Button></Card>:null}
     {notice?<p role="status" className="rounded-xl bg-[var(--moss-soft)] p-3 text-sm">{notice}</p>:null}
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[{label:"Bridesmaids",value:active.filter(m=>m.role==="bridesmaid").length},{label:"Best Men",value:active.filter(m=>m.role==="bestman").length},{label:"Confirmados",value:members.filter(m=>m.status==="confirmed").length},{label:"Presupuesto del equipo",value:!details.some(d=>cost(d)!==null)?"—":money(total)}].map(x=><Card key={x.label} className="min-w-0 p-4"><p className="text-xs text-[var(--muted)]">{x.label}</p><p className="mt-2 break-words text-xl font-semibold">{loading||error?"—":x.value}</p>{x.label==="Presupuesto del equipo"&&unpriced>0?<p className="text-xs text-[var(--muted)]">{unpriced} sin precio · parcial</p>:null}</Card>)}</div>
+    {!error?<Card className="min-w-0 overflow-hidden border-amber-200 bg-amber-50/60 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800"><Star size={20}/></div><div className="min-w-0"><h2 className="font-serif text-xl">Nuestros testigos</h2><p className="text-xs text-[var(--muted)]">Elegí a las personas que serán testigos desde sus fichas.</p></div></div>
+        <div className="text-right"><p className="text-2xl font-semibold text-amber-900">{loading?"—":witnessCount}</p><p className="text-xs text-[var(--muted)]">Meta orientativa: 4</p></div>
+      </div>
+      <div role="progressbar" aria-label="Testigos elegidos respecto de la meta de cuatro" aria-valuemin={0} aria-valuemax={4} aria-valuenow={Math.min(witnessCount,4)} className="mt-3 h-1.5 overflow-hidden rounded-full bg-amber-100"><div className="h-full rounded-full bg-amber-500 transition-all" style={{width:Math.min(witnessCount/4*100,100)+"%"}}/></div>
+      {!loading&&witnesses.length?<div className="mt-3 flex flex-wrap gap-2">{witnesses.map(m=><span key={m.id} title={roleNames[m.role]} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-200 bg-white px-2.5 py-1 text-xs font-medium text-amber-900"><Star size={12} className="shrink-0 fill-current"/><span className="break-words">{nameOf(m)}{m.status==="declined"?" · Revisar":""}</span></span>)}</div>:null}
+      {!loading&&witnesses.length===0?<p className="mt-3 text-xs text-[var(--muted)]">Todavía no eligieron testigos.</p>:null}
+    </Card>:null}
     {!error&&roles.map(role=><section key={role} className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 font-serif text-2xl">{role==="bridesmaid"?<Sparkles size={21}/>:<Users size={21}/>} {roleNames[role]}</h2><div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" disabled={busy} onClick={()=>openDetail(role)}><Gift size={15}/> Detalle grupal</Button><Button size="sm" disabled={busy} onClick={()=>openMember(role)}><Plus size={15}/> Elegir integrante</Button></div></div>
-      <div className={gridClass}>{members.filter(m=>m.role===role).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),"es")).map(m=>{const related=details.filter(d=>applies(d,m));return <Card key={m.id} className="min-w-0 overflow-hidden p-4 space-y-3"><div className="flex items-start gap-3"><div className={role==="bridesmaid"?"flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-rose-100 font-serif text-lg text-rose-900":"flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--moss-soft)] font-serif text-lg text-[var(--moss-dark)]"}>{nameOf(m).split(" ").filter(Boolean).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</div><div className="min-w-0 flex-1"><h3 className="break-words font-serif text-xl">{nameOf(m)}</h3><p className="text-xs text-[var(--muted)]">{memberStatus[m.status]}</p></div><div className="flex shrink-0 gap-0.5"><Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label={"Editar "+nameOf(m)} disabled={busy} onClick={()=>openMember(role,m)}><Pencil size={14}/></Button><Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label={"Quitar "+nameOf(m)} disabled={busy} onClick={()=>void remove("bridal_party_members",m.id,nameOf(m))}><Trash2 size={14}/></Button></div></div><Note value={m.notes}/>
+      <div className={gridClass}>{members.filter(m=>m.role===role).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),"es")).map(m=>{const related=details.filter(d=>applies(d,m));return <Card key={m.id} className={`min-w-0 overflow-hidden p-4 space-y-3 ${m.is_witness?"border-amber-400 bg-amber-50/40 ring-1 ring-amber-200":""}`}><div className="flex items-start gap-3"><div className={role==="bridesmaid"?"flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-rose-100 font-serif text-lg text-rose-900":"flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--moss-soft)] font-serif text-lg text-[var(--moss-dark)]"}>{nameOf(m).split(" ").filter(Boolean).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</div><div className="min-w-0 flex-1"><h3 className="break-words font-serif text-xl">{nameOf(m)}</h3><p className="text-xs text-[var(--muted)]">{memberStatus[m.status]}</p>{m.is_witness?<span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900"><Star size={12} className="fill-current"/> Testigo</span>:null}</div><div className="flex shrink-0 gap-0.5"><Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label={"Editar "+nameOf(m)} disabled={busy} onClick={()=>openMember(role,m)}><Pencil size={14}/></Button><Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label={"Quitar "+nameOf(m)} disabled={busy} onClick={()=>void remove("bridal_party_members",m.id,nameOf(m))}><Trash2 size={14}/></Button></div></div><Note value={m.notes}/><label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--line)] px-2.5 py-2 text-xs font-medium"><input type="checkbox" className="accent-amber-600" checked={m.is_witness} disabled={busy} onChange={()=>void toggleWitness(m)}/>{m.is_witness?"Elegido como testigo":"Marcar como testigo"}</label>
       <div className="rounded-xl bg-[var(--cream)] p-3"><p className="text-xs font-semibold">Regalos y tareas · {related.length}</p>{related.length? <div className="mt-2 space-y-1">{related.map(d=><button key={d.id} type="button" disabled={busy} onClick={()=>openDetail(d.scope,d.member_id||"",d)} className="flex w-full min-w-0 items-center gap-2 text-left text-xs hover:underline">{d.status==="done"?<CheckCircle2 size={13} className="shrink-0 text-[var(--moss)]"/>:d.kind==="Tarea"?<ClipboardList size={13} className="shrink-0"/>:<Gift size={13} className="shrink-0"/>}<span className="flex-1 truncate" title={d.name}>{d.name}</span><span className="shrink-0 text-[var(--muted)]">{d.scope==="individual"?"Individual":"Grupal"}</span></button>)}</div>:<p className="mt-1 text-xs text-[var(--muted)]">Todavía no hay detalles asignados.</p>}</div><Button size="sm" variant="secondary" className="w-full" disabled={busy} onClick={()=>openDetail("individual",m.id)}><Plus size={15}/> Agregar regalo o tarea</Button></Card>})}
       {!members.some(m=>m.role===role)&&!loading?<Card className="p-5 text-sm text-[var(--muted)]">Todavía no hay integrantes. Elegilos de la lista de invitados.</Card>:null}</div>
     </section>)}
@@ -142,7 +165,7 @@ export default function BridalPartyPage(){
       <Field label="Buscar invitado"><Input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nombre o apellido"/></Field>
       <div className="max-h-56 overflow-y-auto rounded-xl border border-[var(--line)] p-2">{guests.filter(g=>(g.id===memberDraft.guest_id||!members.some(m=>m.guest_id===g.id))&&normalize(fullName(g)).includes(normalize(query))).map(g=><label key={g.id} className="flex cursor-pointer items-center gap-2 rounded-lg p-2 text-sm hover:bg-[var(--cream)]"><input type="radio" name="guest" checked={memberDraft.guest_id===g.id} disabled={!!editing&&memberDraft.guest_id!==g.id} onChange={()=>setMemberDraft(d=>({...d,guest_id:g.id}))}/>{fullName(g)}</label>)}</div>
       <Field label="Estado"><Select value={memberDraft.status} onChange={e=>setMemberDraft(d=>({...d,status:e.target.value as Member["status"]}))}>{Object.entries(memberStatus).map(([v,l])=><option key={v} value={v}>{l}</option>)}</Select></Field>
-      <Field label="Notas"><Textarea rows={1} className="min-h-10 w-full min-w-0 resize-y" value={memberDraft.notes} onChange={e=>setMemberDraft(d=>({...d,notes:e.target.value}))}/></Field><Button type="submit" className="w-full" disabled={busy||!memberDraft.guest_id}>Guardar integrante</Button>
+      <label className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-900"><input type="checkbox" checked={memberDraft.is_witness} onChange={e=>setMemberDraft(d=>({...d,is_witness:e.target.checked}))} className="accent-amber-600"/> Será nuestro testigo</label><Field label="Notas"><Textarea rows={1} className="min-h-10 w-full min-w-0 resize-y" value={memberDraft.notes} onChange={e=>setMemberDraft(d=>({...d,notes:e.target.value}))}/></Field><Button type="submit" className="w-full" disabled={busy||!memberDraft.guest_id}>Guardar integrante</Button>
     </form></Modal>
     <Modal open={editor==="detail"} onClose={()=>{if(!saving)setEditor(null);}} title={editing?"Editar detalle":"Nuevo regalo o tarea"} size="sm"><form className="space-y-4" onSubmit={save}>{formError?<p role="alert" className="text-sm text-red-600">{formError}</p>:null}
       <Field label="Nombre"><Input required maxLength={120} value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))} placeholder="Ej. Caja de propuesta"/></Field>
