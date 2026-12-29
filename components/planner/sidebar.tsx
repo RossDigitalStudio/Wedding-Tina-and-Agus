@@ -55,7 +55,7 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="hidden h-screen w-64 shrink-0 border-r border-white/10 bg-[var(--ink)] text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:self-start lg:flex-col">
+    <aside className="hidden h-screen w-64 shrink-0 border-r border-white/10 bg-[var(--forest)] text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:self-start lg:flex-col">
       <div className="shrink-0 border-b border-white/10 px-6 py-6">
         <div className="text-xs font-semibold uppercase tracking-[0.24em] text-white/45">Wedding Planner</div>
         <div className="mt-2 font-serif text-2xl">
@@ -72,7 +72,7 @@ export function Sidebar() {
               href={href}
               className={cn(
                 "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition",
-                active ? "bg-white text-[var(--ink)]" : "text-white/65 hover:bg-white/8 hover:text-white",
+                active ? "bg-[var(--gold)] text-[var(--forest)]" : "text-white/65 hover:bg-white/8 hover:text-white",
               )}
             >
               <Icon size={18} />
@@ -95,7 +95,7 @@ export function MobileNav() {
   const pathname = usePathname();
   const visible = items.slice(0, 5);
   return (
-    <nav className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 rounded-2xl border border-white/10 bg-[var(--ink)]/95 p-1.5 text-white shadow-2xl backdrop-blur lg:hidden">
+    <nav className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 rounded-2xl border border-white/10 bg-[var(--forest)]/95 p-1.5 text-white shadow-2xl backdrop-blur lg:hidden">
       {visible.map(({ href, label, icon: Icon }) => {
         const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
         return (
@@ -104,7 +104,7 @@ export function MobileNav() {
             href={href}
             className={cn(
               "flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-[10px]",
-              active ? "bg-white text-[var(--ink)]" : "text-white/65",
+              active ? "bg-[var(--gold)] text-[var(--forest)]" : "text-white/65",
             )}
           >
             <Icon size={18} />

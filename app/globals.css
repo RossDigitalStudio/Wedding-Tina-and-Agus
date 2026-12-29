@@ -1,16 +1,22 @@
 @import "tailwindcss";
 
 :root {
-  --cream: #f5f0e7;
-  --cream-2: #eee7db;
-  --ink: #171814;
-  --muted: #6f7168;
-  --line: #ded7ca;
-  --moss: #59664a;
-  --moss-dark: #394331;
-  --moss-soft: #e6eadf;
-  --burgundy: #682f3b;
-  --burgundy-soft: #f1e4e7;
+  --black: #000000;
+  --forest: #10261e;
+  --pine: #1d382f;
+  --moss-dark: #1d382f;
+  --moss: #355246;
+  --muted: #536d62;
+  --sage: #a9bcac;
+  --cream: #fdfcf5;
+  --cream-2: #f9f1e8;
+  --ink: #10261e;
+  --burgundy: #5e1a1a;
+  --gold: #e6ca96;
+  --taupe: #aa9d88;
+  --line: #d9d2c5;
+  --moss-soft: #e3ebe4;
+  --burgundy-soft: #f2e4e1;
 }
 
 * { box-sizing: border-box; }
@@ -32,4 +38,4 @@ button { cursor: pointer; }
 }
 
 .scrollbar-thin::-webkit-scrollbar { width: 8px; height: 8px; }
-.scrollbar-thin::-webkit-scrollbar-thumb { background: #c9c1b5; border-radius: 999px; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: var(--taupe); border-radius: 999px; }

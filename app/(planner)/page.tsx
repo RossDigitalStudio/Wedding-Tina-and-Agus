@@ -71,26 +71,42 @@ export default function DashboardPage() {
     <div className="min-w-0 space-y-6">
       <PageHeader eyebrow="Un paso más cerca" title="Nuestro gran día" description="Todo lo que estamos preparando, con amor y a nuestro ritmo." />
 
-      <Card className="relative overflow-hidden border-[var(--moss-dark)] bg-[var(--ink)] text-white">
+      <Card className="relative overflow-hidden border-[var(--moss-dark)] bg-[var(--forest)] text-white">
         <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-[var(--moss)]/25 blur-3xl" />
         <div className="relative grid min-w-0 grid-cols-1 gap-5 p-5 sm:p-7 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-center">
           <div className="min-w-0">
-            <p className="flex items-center gap-2 text-xs font-medium text-[#c7d1b7]"><Heart size={14} fill="currentColor" /> Nuestra historia, nuestro día</p>
+            <p className="flex items-center gap-2 text-xs font-medium text-[var(--sage)]"><Heart size={14} fill="currentColor" /> Nuestra historia, nuestro día</p>
             <h2 className="mt-3 break-words font-serif text-3xl sm:text-4xl">{wedding.partner_one_name} & {wedding.partner_two_name}</h2>
-            <p className="mt-3 text-sm text-white/75">{daysToParty > 0 ? <>Faltan <strong className="font-serif text-3xl font-normal text-[#c7d1b7]">{daysToParty}</strong> días para celebrar</> : daysToParty === 0 ? "Hoy es nuestro gran día" : "Un día para recordar siempre"}</p>
+            <p className="mt-3 text-sm text-white/75">{daysToParty > 0 ? <>Faltan <strong className="font-serif text-3xl font-normal text-[var(--sage)]">{daysToParty}</strong> días para celebrar</> : daysToParty === 0 ? "Hoy es nuestro gran día" : "Un día para recordar siempre"}</p>
             <p className="mt-2 flex items-start gap-2 text-xs leading-5 text-white/60"><PartyPopper size={14} className="mt-0.5 shrink-0" /><span className="break-words">{wedding.reception_name || "ART Event Center"}{wedding.reception_address ? ` · ${wedding.reception_address}` : ""}</span></p>
           </div>
           <div className="min-w-0 rounded-2xl border border-white/15 bg-white/5 p-4 sm:p-5">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#c7d1b7]">Nuestras fechas</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--sage)]">Nuestras fechas</p>
             <div className="mt-4 space-y-4">
               {[{ label: "Casamiento civil", date: wedding.civil_date, icon: CalendarDays }, { label: "Iglesia y fiesta", date: wedding.ceremony_date, icon: Heart }].map(({ label, date, icon: Icon }, index) => <div key={label} className={`flex min-w-0 items-start gap-3 ${index > 0 ? "border-t border-white/15 pt-4" : ""}`}>
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#c7d1b7]/15 text-[#c7d1b7]"><Icon size={16} /></span>
-                <div className="min-w-0"><p className="text-xs font-medium text-white/70">{label}</p><time dateTime={date} className="mt-1 block break-words font-serif text-xl leading-snug text-white">{format(parseISO(date), "d 'de' MMMM 'de' yyyy", { locale: es })}</time><p className="mt-1 text-xs capitalize text-[#c7d1b7]">{format(parseISO(date), "EEEE", { locale: es })}</p></div>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--sage)]/15 text-[var(--sage)]"><Icon size={16} /></span>
+                <div className="min-w-0"><p className="text-xs font-medium text-white/70">{label}</p><time dateTime={date} className="mt-1 block break-words font-serif text-xl leading-snug text-white">{format(parseISO(date), "d 'de' MMMM 'de' yyyy", { locale: es })}</time><p className="mt-1 text-xs capitalize text-[var(--sage)]">{format(parseISO(date), "EEEE", { locale: es })}</p></div>
               </div>)}
             </div>
           </div>
         </div>
       </Card>
+
+      <section aria-labelledby="identity-title" className="min-w-0 space-y-3">
+        <div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--moss)]">Nuestra esencia</p><h2 id="identity-title" className="mt-1 font-serif text-2xl">Identidad visual</h2><p className="mt-1 text-sm text-[var(--muted)]">Los colores, las tipografías y el escudo que acompañan nuestro gran día.</p></div>
+        <Card className="grid min-w-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <div className="flex min-w-0 flex-col items-center justify-center bg-[var(--forest)] p-5 text-[var(--gold)]">
+            <p className="mb-3 text-[10px] uppercase tracking-[0.2em]">Nuestro logo</p>
+            <img src="/identidad/logo.webp" alt="Escudo original A&A dorado sobre fondo verde y bordó" width={320} height={319} className="h-auto w-full max-w-[280px] rounded-xl object-contain" />
+          </div>
+          <div className="min-w-0 space-y-5 p-4 sm:p-6">
+            <div><h3 className="font-serif text-xl">Paleta de colores</h3><img src="/identidad/paleta.webp" alt="Paleta original de diez colores del casamiento" width={565} height={279} className="mt-3 h-auto w-full max-w-[565px] rounded-lg" />
+              <div className="mt-3 grid grid-cols-5 gap-2">{["#000000","#10261E","#1D382F","#355246","#536D62","#A9BCAC","#FDFCF5","#5E1A1A","#E6CA96","#AA9D88"].map(hex=><div key={hex} className="min-w-0"><div className="h-7 rounded-md border border-[var(--line)]" style={{backgroundColor:hex}}/><p className="mt-1 text-center text-[9px] tabular-nums text-[var(--muted)]">{hex}</p></div>)}</div>
+            </div>
+            <div className="border-t border-[var(--line)] pt-4"><h3 className="font-serif text-xl">Tipografías elegidas</h3><img src="/identidad/tipografias.webp" alt="Cursiva Pinyon Script e imprenta Kudryashev Display" width={439} height={129} className="mt-3 h-auto w-full max-w-[439px] rounded-lg"/><p className="mt-2 text-xs text-[var(--muted)]">Pinyon Script · Kudryashev Display</p></div>
+          </div>
+        </Card>
+      </section>
 
       <div className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map(({ href, icon: Icon, label, value, detail }) => <Link key={label} href={href} className="group min-w-0 rounded-2xl border border-[var(--line)] bg-white p-4 transition hover:border-[var(--moss)] hover:shadow-sm focus-visible:outline-2 focus-visible:outline-[var(--moss)]">
