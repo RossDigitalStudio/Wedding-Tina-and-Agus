@@ -100,8 +100,8 @@ export default function DashboardPage() {
             <img src="/identidad/logo.webp" alt="Escudo original A&A dorado sobre fondo verde y bordó" width={320} height={319} className="h-auto w-full max-w-[280px] rounded-xl object-contain" />
           </div>
           <div className="min-w-0 space-y-5 p-4 sm:p-6">
-            <div><h3 className="font-serif text-xl">Paleta de colores</h3><img src="/identidad/paleta.webp" alt="Paleta original de diez colores del casamiento" width={565} height={279} className="mt-3 h-auto w-full max-w-[565px] rounded-lg" />
-              <div className="mt-3 grid grid-cols-5 gap-2">{["#000000","#10261E","#1D382F","#355246","#536D62","#A9BCAC","#FDFCF5","#5E1A1A","#E6CA96","#AA9D88"].map(hex=><div key={hex} className="min-w-0"><div className="h-7 rounded-md border border-[var(--line)]" style={{backgroundColor:hex}}/><p className="mt-1 text-center text-[9px] tabular-nums text-[var(--muted)]">{hex}</p></div>)}</div>
+            <div><h3 className="font-serif text-xl">Paleta de colores</h3><img src="/identidad/paleta.webp" alt="Paleta original de diez colores del casamiento" width={432} height={221} className="mt-3 h-auto w-full max-w-[565px] rounded-lg" />
+              <div className="mt-3 grid grid-cols-5 gap-2">{["#000000","#10261E","#1D382F","#355246","#41654B","#A8C09C","#FDFCF5","#5E1A1A","#E6CA96","#AA9D88"].map(hex=><div key={hex} className="min-w-0"><div className="h-7 rounded-md border border-[var(--line)]" style={{backgroundColor:hex}}/><p className="mt-1 text-center text-[9px] tabular-nums text-[var(--muted)]">{hex}</p></div>)}</div>
             </div>
             <div className="border-t border-[var(--line)] pt-4"><h3 className="font-serif text-xl">Tipografías elegidas</h3><img src="/identidad/tipografias.webp" alt="Cursiva Pinyon Script e imprenta Kudryashev Display" width={439} height={129} className="mt-3 h-auto w-full max-w-[439px] rounded-lg"/><p className="mt-2 text-xs text-[var(--muted)]">Pinyon Script · Kudryashev Display</p></div>
           </div>
